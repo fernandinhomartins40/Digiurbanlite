@@ -275,3 +275,54 @@ BUILD_TIMESTAMP=$(date +%s)
 DIGIBOT_INACTIVITY_TIMEOUT_MS=600000
 EOF
 }
+
+# ------------------------------------------------------------------
+# Rollback automático da aplicação (build-images.yml, job deploy).
+#
+# Sobe o digiurban e os satélites numa release e confere a saúde.
+# Devolve 1 em vez de encerrar o shell: quem chama decide se volta para
+# a release anterior. Cada passo tem `|| return 1` porque, chamada dentro
+# de `if`, a função roda com `set -e` desligado.
+# ------------------------------------------------------------------
+subir_release_aplicacao() {
+  local release="${1:?release required}"
+  RELEASE="${release}" docker-compose -f docker-compose.vps.yml up -d digiurban || return 1
+  # 90x10s = 15 min: o primeiro boot em banco zerado cria ~213 tabelas.
+  wait_for_container_health digiurban-vps "${DIGIURBAN_HEALTH_ATTEMPTS:-90}" "${DIGIURBAN_HEALTH_SLEEP:-10}" || return 1
+  # Satélites depois: o schema é criado pelas migrations do backend.
+  RELEASE="${release}" docker-compose -f docker-compose.vps.yml up -d \
+    ultrazend-face-engine ultrazend-doc-engine ultrazend-messages ultrazend-face || return 1
+  wait_for_container_health ultrazend-messages 30 5 || return 1
+  curl -fsS --max-time 15 http://localhost:3060/health >/dev/null || return 1
+}
+
+gravar_release_no_env() {
+  local env_file="${1:?env_file required}" release="${2:?release required}"
+  sed -i '/^RELEASE=/d' "${env_file}"
+  echo "RELEASE=${release}" >> "${env_file}"
+}
+
+# Sobe a release nova. Se ela não ficar de pé, volta o .env e os containers
+# para a release anterior (a imagem dela é preservada na limpeza) e devolve 1,
+# para o deploy terminar com erro. O banco NÃO volta: as migrations da release
+# nova continuam aplicadas, então isto só ajuda quando elas são compatíveis
+# com a versão anterior (as que só acrescentam).
+subir_com_rollback() {
+  local nova="${1:?release nova required}" anterior="${2:-}" env_file="${3:-.env}"
+  if subir_release_aplicacao "${nova}"; then
+    return 0
+  fi
+  echo "ERRO: a release ${nova} nao ficou de pe."
+  if [ -n "${anterior}" ] && [ "${anterior}" != "${nova}" ]; then
+    echo "=== Voltando para a release anterior ${anterior} ==="
+    gravar_release_no_env "${env_file}" "${anterior}"
+    if subir_release_aplicacao "${anterior}"; then
+      echo "A release ${anterior} voltou ao ar. O deploy falhou e o site segue na versao anterior."
+    else
+      echo "ERRO: a release ${anterior} tambem nao ficou de pe."
+    fi
+  else
+    echo "Sem release anterior registrada; nao ha para onde voltar."
+  fi
+  return 1
+}

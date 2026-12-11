@@ -72,6 +72,8 @@ jobs:
           npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
           npx prisma generate
           npx jest --ci
+      - name: Deploy - rollback automatico
+        run: bash scripts/testes/vps-deploy-rollback.test.sh
       - name: Biometria - regras de decisao e tipos
         working-directory: ultrazend-face-server
         run: |
@@ -265,17 +267,11 @@ jobs:
           #   4. wait_for_container_health ultrazend-messages estoura -> job MORRE
           #   5. o digiurban, que criaria as tabelas, NUNCA subia
           # Com banco ja povoado o bug ficava invisivel, porque as tabelas existiam.
-          echo "=== Subindo aplicacao principal (migrations rodam no startup.sh) ==="
-          RELEASE="${RELEASE}" docker-compose -f docker-compose.vps.yml up -d digiurban
-          # 90x10s = 15 min. O valor anterior (36x10s = 6 min) era suficiente para um
-          # banco ja povoado, mas NAO para o primeiro boot em banco ZERADO, onde este
-          # container cria as ~213 tabelas do zero antes de responder ao healthcheck.
-          wait_for_container_health digiurban-vps 90 10
-
-          echo "=== Subindo satelites (schema ja criado pelo backend) ==="
-          RELEASE="${RELEASE}" docker-compose -f docker-compose.vps.yml up -d \
-            ultrazend-face-engine ultrazend-doc-engine ultrazend-messages ultrazend-face
-          wait_for_container_health ultrazend-messages 30 5
+          # Aplicacao principal e satelites (ordem e tempos em subir_release_aplicacao,
+          # scripts/vps-deploy-lib.sh). Se a release nova nao ficar de pe, a anterior
+          # volta ao ar e o deploy termina com erro. O banco nao volta.
+          echo "=== Subindo aplicacao e satelites (migrations rodam no startup.sh) ==="
+          subir_com_rollback "${RELEASE}" "${RELEASE_ANTERIOR:-}" .env || exit 1
 
           echo "=== Seeds ==="
           docker exec digiurban-vps sh -c "cd /app/backend && npm run db:seed:deploy-safe" \
