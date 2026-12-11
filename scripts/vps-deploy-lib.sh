@@ -235,6 +235,8 @@ JWT_CITIZEN_EXPIRES_IN=30d
 FLOW_SERVICE_TOKEN=${flow_service_token}
 MESSAGES_SERVICE_TOKEN=${messages_service_token}
 AI_SERVICE_TOKEN=${ai_service_token}
+# Conector do super painel: do workflow; sem ela, mantém a anterior
+FUSE_ADMIN_KEY=${FUSE_ADMIN_KEY:-$(read_env_value FUSE_ADMIN_KEY "${backup_path}")}
 
 # CORS
 FRONTEND_URL=https://www.digiurban.com.br

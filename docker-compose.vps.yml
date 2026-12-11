@@ -470,6 +470,9 @@ services:
       - AI_SERVICE_TOKEN=${AI_SERVICE_TOKEN:-digiurban-ai-service-token}
       - AI_PROXY_TIMEOUT_MS=90000
 
+      # Conector do super painel (secret FUSE_ADMIN_KEY do GitHub); vazia = desligado
+      - FUSE_ADMIN_KEY=${FUSE_ADMIN_KEY:-}
+
     volumes:
       - digiurban_uploads:/app/uploads
       - digiurban_logs:/app/logs

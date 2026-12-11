@@ -93,6 +93,10 @@ app.use(
 // Rate limiting global — 100 req/min por IP (rotas de auth têm limites próprios mais restritos)
 app.use('/api', apiRateLimiter);
 
+// Conector do super painel: guarda própria (HMAC), antes do parser global e do contexto de município
+import fuseAdminRoutes from './routes/fuse-admin.routes';
+app.use('/api/fuse-admin/v1', fuseAdminRoutes);
+
 // Logging estruturado via Winston (substituiu Morgan)
 app.use(requestLoggerMiddleware);
 

@@ -161,6 +161,7 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
           RELEASE: ${{ github.sha }}
+          FUSE_ADMIN_KEY: ${{ secrets.FUSE_ADMIN_KEY }}
         run: |
           set -e
           APP_DIR="/opt/digiurban"
