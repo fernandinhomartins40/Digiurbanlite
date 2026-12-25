@@ -22,7 +22,7 @@ import * as jwt from 'jsonwebtoken';
 import { UserRole } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { runAsPlatform } from '../lib/tenant-context';
-import { PLATFORM_TOKEN_COOKIE, type PlatformAuthenticatedRequest } from './platform-auth';
+import { PLATFORM_TOKEN_COOKIE, panelOperators, type PlatformAuthenticatedRequest } from './platform-auth';
 
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -41,6 +41,10 @@ function verify(token: string | undefined): any | null {
 export async function resolveConsoleIdentity(
   req: Request
 ): Promise<{ platformUser: ConsoleIdentity; legacyUser: any | null } | { error: string; status: number }> {
+  // 0) Painel Fuse Control (assinatura conferida pelo conector)
+  const panel = panelOperators.get(req);
+  if (panel) return { platformUser: panel, legacyUser: null };
+
   // 1) Identidade de plataforma
   const platformToken = verify(req.cookies?.[PLATFORM_TOKEN_COOKIE]);
   if (platformToken?.type === 'platform' && platformToken.platformUserId) {

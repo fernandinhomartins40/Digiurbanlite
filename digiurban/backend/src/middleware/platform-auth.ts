@@ -41,12 +41,26 @@ export interface PlatformAuthenticatedRequest extends Request {
   };
 }
 
+/**
+ * Pedidos do painel Fuse Control já autenticados pela assinatura HMAC do conector
+ * (routes/fuse-admin.routes.ts). Chegam sem cookie e agem como o administrador da plataforma;
+ * só o conector escreve aqui.
+ */
+export const panelOperators = new WeakMap<Request, NonNullable<PlatformAuthenticatedRequest['platformUser']>>();
+
 export const platformAuthMiddleware = async (
   req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> => {
   try {
+    const panel = panelOperators.get(req);
+    if (panel) {
+      (req as PlatformAuthenticatedRequest).platformUser = panel;
+      runAsPlatform(() => next());
+      return;
+    }
+
     let token = req.cookies?.[PLATFORM_TOKEN_COOKIE];
     const authHeader = req.headers.authorization;
     if (!token && authHeader?.startsWith('Bearer ')) {

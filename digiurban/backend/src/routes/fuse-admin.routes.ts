@@ -6,12 +6,17 @@
  * com o caminho a partir de /fuse-admin/v1. Sem FUSE_ADMIN_KEY (32+ caracteres) responde 404.
  *
  * LGPD: só contas ADMIN de município. Cidadãos, demais servidores, super-admins e biometria nunca
- * passam por aqui. Montado antes do contexto de tenant: roda como plataforma, em runAsPlatform.
+ * passam pelas rotas básicas. Montado antes do contexto de tenant: roda como plataforma, em runAsPlatform.
+ *
+ * /internal traz o console /super-admin inteiro (as mesmas rotas) para o painel operar sem outro
+ * login. Fica de fora o que é da sessão da pessoa (login, sair, trocar a própria senha).
  */
 import { createHmac, timingSafeEqual } from 'crypto';
-import express, { NextFunction, Request, Response, Router } from 'express';
+import express, { NextFunction, Request, RequestHandler, Response, Router } from 'express';
 import type { Prisma } from '@prisma/client';
+import { z } from 'zod';
 import { prisma } from '../lib/prisma';
+import { panelOperators } from '../middleware/platform-auth';
 import { runAsPlatform } from '../lib/tenant-context';
 import { setTenantUserActive } from '../services/tenant-provisioning.service';
 import { logAuditEvent } from '../utils/audit-logger';
@@ -68,7 +73,7 @@ const router = Router();
 
 router.use(
   express.json({
-    limit: '20kb',
+    limit: '4mb', // modelos de e-mail e o logo do município (em base64)
     verify: (req, _res, buffer) => {
       (req as any).fuseRawBody = buffer.toString();
     },
@@ -99,7 +104,7 @@ const handle = (fn: (req: Request) => Promise<unknown>) => async (req: Request, 
 
 router.get(
   '/capabilities',
-  handle(async () => ({ version: '1', app: 'digiurban', features: ['health', 'metrics', 'users', 'actions'] }))
+  handle(async () => ({ version: '1', app: 'digiurban', features: ['health', 'metrics', 'users', 'actions', 'super_admin'] }))
 );
 
 router.get(
@@ -220,12 +225,70 @@ router.post(
   })
 );
 
+// ---------------------------------------------------------------- console da plataforma
+
+/** O painel manda o logo dentro do JSON: a assinatura cobre o corpo como texto. */
+const LOGO = /^data:(image\/(?:png|jpeg|svg\+xml|webp));base64,([A-Za-z0-9+/=]+)$/;
+
+/** Carrega os roteadores do console só no primeiro uso, depois que o servidor já subiu. */
+let consoleRouter: Router | undefined;
+function getConsoleRouter(): Router {
+  if (consoleRouter) return consoleRouter;
+  const load = (file: string) => require(file); // eslint-disable-line @typescript-eslint/no-var-requires
+  const internal = Router();
+  internal.use(['/platform/auth', '/platform/me', '/super-admin/login', '/super-admin/logout', '/super-admin/auth'], () => {
+    throw new HttpError(404, 'Não encontrado');
+  });
+  internal.post('/platform/tenants/:id/logo', async (req: Request, res: Response) => {
+    const match = LOGO.exec(String(req.body?.logo ?? ''));
+    if (!match) throw new HttpError(400, 'Formato inválido: use PNG, JPG, SVG ou WEBP');
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length > 2 * 1024 * 1024) throw new HttpError(400, 'O logo pode ter até 2 MB');
+    const logoUrl = await load('./platform-panel.routes').saveTenantLogo(String(req.params.id), { buffer, mimetype: match[1] });
+    if (!logoUrl) throw new HttpError(404, 'Município não encontrado');
+    res.json({ success: true, logoUrl });
+  });
+  // Mesma ordem do index.ts: os caminhos específicos antes de /platform.
+  internal.use('/platform/ai', load('./platform-ai.routes').default);
+  internal.use('/platform/privacy', load('./platform-privacy.routes').default);
+  internal.use('/platform/mail', load('./transactional-mail.routes').platformMailRouter);
+  internal.use('/platform/maps', load('./maps-settings.routes').platformMapsRouter);
+  internal.use('/platform/native-apps', load('./native-push.routes').platformNativeAppsRouter);
+  internal.use('/platform', load('./platform').default);
+  internal.use('/platform', load('./platform-panel.routes').default);
+  internal.use('/super-admin', load('./super-admin').default);
+  internal.use('/email-templates', load('./email-templates').default);
+  consoleRouter = internal;
+  return internal;
+}
+
+/** Em nome de quem o painel age: o administrador ativo mais antigo da Equipe da plataforma. */
+const asPanelOperator: RequestHandler = async (req, _res, next) => {
+  const operator = await runAsPlatform(async () =>
+    prisma.platformUser.findFirst({
+      where: { role: 'PLATFORM_ADMIN', isActive: true },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, email: true, name: true, role: true, mustChangePassword: true },
+    })
+  );
+  if (!operator) throw new HttpError(503, 'Nenhum administrador ativo na equipe da plataforma');
+  panelOperators.set(req, operator);
+  if (req.method !== 'GET') console.log(`[fuse-admin] ${req.get('x-fuse-actor') ?? '?'} ${req.method} ${req.path}`);
+  runAsPlatform(() => next());
+};
+
+router.use('/internal', asPanelOperator, (req, res, next) => getConsoleRouter()(req, res, next));
+
 router.use((_req: Request, _res: Response) => {
   throw new HttpError(404, 'Não encontrado');
 });
 
 // Quatro parâmetros: é assim que o Express reconhece o tratador de erros.
 router.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof z.ZodError) {
+    res.status(400).json({ error: err.issues[0]?.message || 'Dados inválidos' });
+    return;
+  }
   const status = err instanceof HttpError ? err.status : err?.status === 400 || err?.status === 413 ? err.status : 500;
   if (status === 500) console.error('[fuse-admin] erro:', err);
   res.status(status).json({ error: err instanceof HttpError ? err.message : status === 500 ? 'Erro interno' : 'Corpo inválido' });

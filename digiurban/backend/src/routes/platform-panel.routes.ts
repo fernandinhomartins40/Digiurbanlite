@@ -211,6 +211,29 @@ const logoUpload = multer({
   },
 });
 
+/** Grava o logo e devolve o endereço público; null se o município não existe. */
+export async function saveTenantLogo(tenantId: string, file: { buffer: Buffer; mimetype: string }): Promise<string | null> {
+  const tenant = await runAsPlatform(async () =>
+    prisma.tenant.findUnique({ where: { id: tenantId }, select: { id: true, branding: true } })
+  );
+  if (!tenant) return null;
+
+  // uploads/public/branding/{tenantId}/logo.{ext}
+  const ext = file.mimetype === 'image/png' ? 'png'
+    : file.mimetype === 'image/svg+xml' ? 'svg'
+    : file.mimetype === 'image/webp' ? 'webp' : 'jpg';
+  // Mesma raiz que o express.static serve (fonte única) — ver config/upload.
+  const dir = path.join(UPLOAD_BASE_DIR, 'public', 'branding', tenant.id);
+  await fs.mkdir(dir, { recursive: true });
+  const fileName = `logo-${Date.now()}.${ext}`;
+  await fs.writeFile(path.join(dir, fileName), file.buffer);
+
+  const logoUrl = `/uploads/public/branding/${tenant.id}/${fileName}`;
+  const branding = { ...(tenant.branding as Record<string, unknown> | null || {}), logoUrl };
+  await updateTenant(tenant.id, { branding });
+  return logoUrl;
+}
+
 router.post(
   '/tenants/:id/logo',
   PLATFORM_ADMIN,
@@ -220,25 +243,8 @@ router.post(
       const file = (req as any).file as { buffer: Buffer; mimetype: string } | undefined;
       if (!file) return res.status(400).json({ error: 'Nenhum arquivo enviado' });
 
-      const tenantId = req.params.id;
-      const tenant = await runAsPlatform(async () =>
-        prisma.tenant.findUnique({ where: { id: tenantId }, select: { id: true, branding: true } })
-      );
-      if (!tenant) return res.status(404).json({ error: 'Município não encontrado' });
-
-      // uploads/public/branding/{tenantId}/logo.{ext}
-      const ext = file.mimetype === 'image/png' ? 'png'
-        : file.mimetype === 'image/svg+xml' ? 'svg'
-        : file.mimetype === 'image/webp' ? 'webp' : 'jpg';
-      // Mesma raiz que o express.static serve (fonte única) — ver config/upload.
-      const dir = path.join(UPLOAD_BASE_DIR, 'public', 'branding', tenantId);
-      await fs.mkdir(dir, { recursive: true });
-      const fileName = `logo-${Date.now()}.${ext}`;
-      await fs.writeFile(path.join(dir, fileName), file.buffer);
-
-      const logoUrl = `/uploads/public/branding/${tenantId}/${fileName}`;
-      const branding = { ...(tenant.branding as Record<string, unknown> | null || {}), logoUrl };
-      await updateTenant(tenantId, { branding });
+      const logoUrl = await saveTenantLogo(req.params.id, file);
+      if (!logoUrl) return res.status(404).json({ error: 'Município não encontrado' });
 
       res.json({ success: true, logoUrl });
     } catch (error: any) {

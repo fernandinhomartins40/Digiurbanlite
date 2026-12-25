@@ -3,6 +3,8 @@ jest.mock('../../src/lib/prisma', () => ({
   prisma: {
     tenant: { findFirst: jest.fn().mockResolvedValue({ id: 't1' }) },
     user: { count: jest.fn().mockResolvedValue(1), findMany: jest.fn(), findFirst: jest.fn() },
+    platformUser: { findFirst: jest.fn() },
+    lead: { findMany: jest.fn(), update: jest.fn() },
   },
 }));
 jest.mock('../../src/services/tenant-provisioning.service', () => ({ setTenantUserActive: jest.fn() }));
@@ -99,5 +101,23 @@ describe('Fuse Admin v1', () => {
     db.user.findFirst.mockResolvedValue(null); // cidadão, servidor comum ou super-admin
     expect((await call('/users/u2/actions', { body })).status).toBe(404);
     expect(setTenantUserActive).toHaveBeenCalledTimes(1);
+  });
+
+  it('console completo: só com assinatura, como administrador da equipe, sem login nem senha própria', async () => {
+    const leads = '/internal/platform/leads';
+    expect((await fetch(`${base}/fuse-admin/v1${leads}`)).status).toBe(401);
+    db.platformUser.findFirst.mockResolvedValue(null);
+    expect((await call(leads)).status).toBe(503);
+
+    db.platformUser.findFirst.mockResolvedValue({ id: 'p1', email: 'dono@fuse', name: 'Dono', role: 'PLATFORM_ADMIN', mustChangePassword: false });
+    db.lead.findMany.mockResolvedValue([{ id: 'l1', name: 'Bia' }]);
+    expect(await (await call(leads)).json()).toEqual({ success: true, leads: [{ id: 'l1', name: 'Bia' }] });
+    expect((await call('/internal/super-admin/system-logs')).status).toBe(200);
+    expect((await call('/internal/platform/plans', { body: { code: 'x' } })).status).toBe(400);
+    expect((await call('/internal/platform/tenants/t1/logo', { body: { logo: 'data:text/html;base64,AAAA' } })).status).toBe(400);
+
+    expect((await call('/internal/platform/auth/me')).status).toBe(404);
+    expect((await call('/internal/platform/me/password', { body: { newPassword: 'x' } })).status).toBe(404);
+    expect((await call('/internal/super-admin/login', { body: { email: 'a@b.c' } })).status).toBe(404);
   });
 });
