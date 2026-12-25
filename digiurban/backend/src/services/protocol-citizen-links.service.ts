@@ -108,14 +108,12 @@ export async function processProtocolCitizenLinks(
         // Buscar por CPF (mais confiável)
         if (cpf && formData[cpf]) {
           const cleanCpf = formData[cpf].replace(/\D/g, '');
-          console.log(`[protocol-citizen-links] Buscando cidadão via CPF legacy: campo="${cpf}", valor="${cleanCpf}"`);
 
           const citizen = await prisma.citizen.findFirst({
             where: { cpf: cleanCpf }
           });
           if (citizen) {
             linkedCitizenId = citizen.id;
-            console.log(`✅ [protocol-citizen-links] Cidadão encontrado via CPF legacy: ${citizen.name} (${citizen.cpf})`);
           } else {
             console.warn(`⚠️ [protocol-citizen-links] CPF "${cleanCpf}" não encontrado no banco`);
           }
@@ -123,7 +121,6 @@ export async function processProtocolCitizenLinks(
 
         // Se não encontrou por CPF, tentar por nome + data nascimento
         if (!linkedCitizenId && name && birthDate && formData[name] && formData[birthDate]) {
-          console.log(`[protocol-citizen-links] Buscando cidadão via nome+nascimento: nome="${formData[name]}", data="${formData[birthDate]}"`);
 
           const citizen = await prisma.citizen.findFirst({
             where: {
@@ -133,7 +130,6 @@ export async function processProtocolCitizenLinks(
           });
           if (citizen) {
             linkedCitizenId = citizen.id;
-            console.log(`✅ [protocol-citizen-links] Cidadão encontrado via nome+nascimento: ${citizen.name}`);
           } else {
             console.warn(`⚠️ [protocol-citizen-links] Cidadão com nome "${formData[name]}" e nascimento "${formData[birthDate]}" não encontrado`);
           }

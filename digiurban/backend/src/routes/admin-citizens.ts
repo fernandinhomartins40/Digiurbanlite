@@ -223,7 +223,6 @@ router.get(
     const searchTerm = q.trim();
     const cleanCpf = searchTerm.replace(/\D/g, ''); // Remove pontuação do CPF
 
-    console.log(`🔍 [CITIZEN-SEARCH] Buscando por: "${searchTerm}" | CPF limpo: "${cleanCpf}"`);
 
     // Construir condições de busca
     const searchConditions: any[] = [];

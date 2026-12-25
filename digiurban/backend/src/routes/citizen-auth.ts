@@ -155,7 +155,6 @@ const changePasswordSchema = z.object({
 // POST /api/auth/citizen/register - Cadastro de cidadão (com rate limiting)
 router.post('/register', registerRateLimiter, asyncHandler(async (req: Request, res: Response) => {
   try {
-    console.log('📝 Dados recebidos no cadastro:', sanitizeForLog(req.body));
 
     const data = registerSchema.parse(req.body);
     const cleanCpf = normalizeCpf(data.cpf);

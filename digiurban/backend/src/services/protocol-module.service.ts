@@ -190,7 +190,6 @@ export class ProtocolModuleService {
 
     console.log(`📍 [Protocol Module] Geolocalização resolvida: source=${geoResult.source}, lat=${geoResult.latitude}, long=${geoResult.longitude}`);
     if (geoResult.address) {
-      console.log(`   Endereço: ${geoResult.address}`);
     }
 
     // 3. Criar protocolo em transação

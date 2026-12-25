@@ -350,7 +350,6 @@ export class GeocodingService {
     // Limpar e normalizar endereço
     const cleanAddress = address.trim()
 
-    console.log(`🌍 Geocodificando: "${cleanAddress}"`)
 
     // Tentar Nominatim primeiro
     const nominatimResult = await this.geocodeWithNominatim(cleanAddress)

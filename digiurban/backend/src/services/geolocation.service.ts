@@ -110,6 +110,7 @@ export class GeolocationService {
       // Serviços Públicos
       'DESOBSTRUCAO_BUEIRO',           // Bueiro obstruído
       'SOLICITACAO_PODA',              // Poda de árvore
+      'PODA_CANTEIRO',                 // Poda em canteiro (catálogo)
       'SOLICITACAO_ILUMINACAO',        // Iluminação pública
       'SOLICITACAO_SINALIZACAO',       // Sinalização viária
       'SOLICITACAO_SEMAFORO',          // Semáforo
@@ -224,7 +225,6 @@ export class GeolocationService {
         };
       }
 
-      console.log(`✅ [Geolocation] Usando endereço do cidadão "${citizen.name}": ${fullAddress}`);
 
       // Geocodificar endereço automaticamente usando JSON estruturado
       try {

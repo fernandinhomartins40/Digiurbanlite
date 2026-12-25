@@ -345,7 +345,6 @@ router.post('/protocols/:protocolId/generate-document', adminAuthMiddleware, pro
   try {
     console.log('=== DEBUG GENERATE DOCUMENT ===');
     console.log('Params:', req.params);
-    console.log('Body:', req.body);
     console.log('User:', req.user?.id);
     console.log('Headers:', req.headers);
 

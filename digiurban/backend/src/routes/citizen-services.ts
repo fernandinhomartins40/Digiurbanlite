@@ -14,10 +14,10 @@ import { searchServicesForBot } from '../services/digibot/digibot.service';
 // REMOVED: generateProtocolNumber - agora usa protocolModuleService.createProtocolWithModule
 // REMOVED: ModuleHandler - agora usa protocolModuleService.createProtocolWithModule
 
-// FASE 2 - Interface para servi+ºos de cidad+úos
+// FASE 2 - Interface para serviços de cidadãos
 // WhereClause interface removida - usando WhereCondition do sistema centralizado
 
-// Classe de erro para valida+º+Áes de neg+¦cio
+// Classe de erro para validações de negócio
 class ValidationError extends Error {
   constructor(message: string) {
     super(message);
@@ -29,7 +29,7 @@ const router = Router();
 const documentUploadService = new DocumentUploadService();
 
 
-// GET /api/services - Listar servi+ºos ativos
+// GET /api/services - Listar serviços ativos
 router.get('/', async (req, res) => {
   try {
     const { category, search, page = 1, limit = 1000 } = req.query;
@@ -52,7 +52,7 @@ router.get('/', async (req, res) => {
       ];
     }
 
-    // Buscar servi+ºos com pagina+º+úo
+    // Buscar serviços com paginação
     const [services, total] = await Promise.all([
       prisma.serviceSimplified.findMany({
         where,
@@ -83,12 +83,12 @@ router.get('/', async (req, res) => {
         }
         });
   } catch (error) {
-    console.error('Erro ao buscar servi+ºos:', error);
+    console.error('Erro ao buscar serviços:', error);
     return res.status(500).json({ error: 'Erro interno do servidor' });
   }
 });
 
-// GET /api/services/categories - Listar categorias de servi+ºos
+// GET /api/services/categories - Listar categorias de serviços
 router.get('/categories', async (req, res) => {
   try {
     const categories = await prisma.serviceSimplified.findMany({
@@ -130,12 +130,12 @@ router.get('/categories', async (req, res) => {
   }
 });
 
-// GET /api/services/popular - Servi+ºos mais utilizados
+// GET /api/services/popular - Serviços mais utilizados
 router.get('/popular', async (req, res) => {
   try {
     const { limit = 10 } = req.query;
 
-    // Buscar servi+ºos com mais protocolos
+    // Buscar serviços com mais protocolos
     const popularServices = await prisma.serviceSimplified.findMany({
       where: {
         isActive: true
@@ -165,7 +165,7 @@ router.get('/popular', async (req, res) => {
       services: popularServices
         });
   } catch (error) {
-    console.error('Erro ao buscar servi+ºos populares:', error);
+    console.error('Erro ao buscar serviços populares:', error);
     return res.status(500).json({ error: 'Erro interno do servidor' });
   }
 });
@@ -203,7 +203,7 @@ router.get('/search', async (req, res) => {
   }
 });
 
-// GET /api/citizen/services/departments/:department/no-data - Buscar servi+ºos SEM_DADOS de um departamento
+// GET /api/citizen/services/departments/:department/no-data - Buscar serviços SEM_DADOS de um departamento
 router.get('/departments/:department/no-data', async (req, res) => {
   try {
     const { department } = req.params;
@@ -220,11 +220,11 @@ router.get('/departments/:department/no-data', async (req, res) => {
     if (!dept) {
       return res.status(404).json({
         success: false,
-        error: 'Departamento n+úo encontrado'
+        error: 'Departamento não encontrado'
       });
     }
 
-    // Buscar servi+ºos SEM_DADOS do departamento
+    // Buscar serviços SEM_DADOS do departamento
     const services = await prisma.serviceSimplified.findMany({
       where: {
         departmentId: dept.id,
@@ -250,7 +250,7 @@ router.get('/departments/:department/no-data', async (req, res) => {
       services
     });
   } catch (error) {
-    console.error('Erro ao buscar servi+ºos SEM_DADOS:', error);
+    console.error('Erro ao buscar serviços SEM_DADOS:', error);
     return res.status(500).json({
       success: false,
       error: 'Erro interno do servidor'
@@ -259,7 +259,7 @@ router.get('/departments/:department/no-data', async (req, res) => {
 });
 
 
-// GET /api/services/:id - Detalhes de um servi+ºo espec+¡fico
+// GET /api/services/:id - Detalhes de um serviço específico
 router.get('/:id', async (req, res) => {
   try {
     const { id } = req.params;
@@ -286,10 +286,10 @@ router.get('/:id', async (req, res) => {
         });
 
     if (!service) {
-      return res.status(404).json({ error: 'Servi+ºo n+úo encontrado' });
+      return res.status(404).json({ error: 'Serviço não encontrado' });
     }
 
-    // Buscar estat+¡sticas do servi+ºo
+    // Buscar estatísticas do serviço
     const stats = await prisma.protocolSimplified.groupBy({
       by: ['status'],
       where: {
@@ -300,7 +300,7 @@ router.get('/:id', async (req, res) => {
         }
         });
 
-    // Calcular tempo m+®dio de conclus+úo
+    // Calcular tempo médio de conclusão
     const completedProtocols = await prisma.protocolSimplified.findMany({
       where: {
         serviceId: id,
@@ -336,16 +336,12 @@ router.get('/:id', async (req, res) => {
         enabledFieldIds = (service.formFieldsConfig as any[])
           .filter((field: any) => field.enabled === true)
           .map((field: any) => field.id);
-        console.log('­ƒöì [Schema Conversion] formFieldsConfig encontrado, campos habilitados:', enabledFieldIds);
       } else if (service.enabledFields && Array.isArray(service.enabledFields)) {
         // Fallback: usar enabledFields se existir
         enabledFieldIds = service.enabledFields as string[];
-        console.log('­ƒöì [Schema Conversion] enabledFields encontrado:', enabledFieldIds);
-      } else {
-        console.log('­ƒöì [Schema Conversion] Nenhuma configura+º+úo de campos encontrada, mostrando todos');
       }
 
-      // Ô£à SEPARAR: citizen fields de custom fields para evitar duplica+º+úo
+      // SEPARAR: citizen fields de custom fields para evitar duplicação
       const citizenFields: string[] = [];
       const customFields: any[] = [];
 
@@ -373,12 +369,11 @@ router.get('/:id', async (req, res) => {
         .forEach(([id, prop]: [string, any]) => {
           const lowerCaseId = id.toLowerCase();
 
-          // Ô£à SEPARA+ç+âO: Identificar se +® campo citizen (legacy OU prefixado)
+          // SEPARAÇÃO: Identificar se é campo citizen (legacy OU prefixado)
           if (lowerCaseId.startsWith('citizen_') || citizenFieldNames.includes(lowerCaseId)) {
             citizenFields.push(id);
-            console.log(`­ƒöì [Schema Conversion] Campo citizen identificado: ${id}`);
           } else {
-            // Campo customizado do servi+ºo
+            // Campo customizado do serviço
             customFields.push({
               id,
               label: prop.title || id,
@@ -387,32 +382,29 @@ router.get('/:id', async (req, res) => {
               placeholder: prop.description,
               options: prop.enum || undefined,
               mask: prop.mask || undefined,
-              // Ô£à Incluir regras de valida+º+úo para o frontend
+              // Incluir regras de validação para o frontend
               minLength: prop.minLength,
               maxLength: prop.maxLength,
               min: prop.minimum,
               max: prop.maximum,
-              pattern: prop.pattern
+              pattern: prop.pattern,
+              format: prop.format,
+              widget: prop.widget,
+              items: prop.items
             });
           }
         });
 
-      // Ô£à FORMATO FINAL: Separado e sem duplica+º+úo
+      // FORMATO FINAL: Separado e sem duplicação
       // citizenFields pode vir de properties OU de formSchema.citizenFields (formato legado)
       const legacyCitizenFields = (service.formSchema as any).citizenFields || [];
       const allCitizenFields = Array.from(new Set([...citizenFields, ...legacyCitizenFields]));
 
       formSchemaConverted = {
-        fields: customFields,  // Ô£à Apenas campos customizados do servi+ºo
-        citizenFields: allCitizenFields  // Ô£à Lista unificada de citizen_* (sem duplica+º+úo)
+        fields: customFields,  // Apenas campos customizados do serviço
+        citizenFields: allCitizenFields  // Lista unificada de citizen_* (sem duplicação)
       };
 
-      console.log(' [Schema Conversion] Schema convertido:', {
-        customFieldsCount: customFields.length,
-        citizenFieldsCount: allCitizenFields.length,
-        customFields: customFields.map(f => f.id),
-        citizenFields: allCitizenFields
-      });
     }
 
     // Normalizar requiredDocuments para array
@@ -426,13 +418,6 @@ router.get('/:id', async (req, res) => {
       }
     }
 
-    console.log('­ƒôä [Backend] Retornando servi+ºo:', {
-      name: service.name,
-      requiresDocuments: service.requiresDocuments,
-      requiredDocuments: normalizedRequiredDocuments,
-      typeOfRequiredDocs: typeof normalizedRequiredDocuments,
-      isArray: Array.isArray(normalizedRequiredDocuments)
-    });
 
     // etiqueta exigida para pedir (o portal avisa antes do formulário)
     const requiredTag = service.requiredTagId
@@ -453,12 +438,12 @@ router.get('/:id', async (req, res) => {
         }
         });
   } catch (error) {
-    console.error('Erro ao buscar detalhes do servi+ºo:', error);
+    console.error('Erro ao buscar detalhes do serviço:', error);
     return res.status(500).json({ error: 'Erro interno do servidor' });
   }
 });
 
-// GET /api/services/:id/requirements - Requisitos do servi+ºo
+// GET /api/services/:id/requirements - Requisitos do serviço
 router.get('/:id/requirements', async (req, res) => {
   try {
     const { id } = req.params;
@@ -477,7 +462,7 @@ router.get('/:id/requirements', async (req, res) => {
       });
 
     if (!service) {
-      return res.status(404).json({ error: 'Servi+ºo n+úo encontrado' });
+      return res.status(404).json({ error: 'Serviço não encontrado' });
     }
 
     return res.json({
@@ -489,18 +474,18 @@ router.get('/:id/requirements', async (req, res) => {
         }
         });
   } catch (error) {
-    console.error('Erro ao buscar requisitos do servi+ºo:', error);
+    console.error('Erro ao buscar requisitos do serviço:', error);
     return res.status(500).json({ error: 'Erro interno do servidor' });
   }
 });
 
-// GET /api/services/:id/similar - Servi+ºos similares
+// GET /api/services/:id/similar - Serviços similares
 router.get('/:id/similar', async (req, res) => {
   try {
     const { id } = req.params;
     const { limit = 5 } = req.query;
 
-    // Buscar o servi+ºo atual
+    // Buscar o serviço atual
     const currentService = await prisma.serviceSimplified.findFirst({
       where: {
         id,
@@ -513,10 +498,10 @@ router.get('/:id/similar', async (req, res) => {
       });
 
     if (!currentService) {
-      return res.status(404).json({ error: 'Servi+ºo n+úo encontrado' });
+      return res.status(404).json({ error: 'Serviço não encontrado' });
     }
 
-    // Buscar servi+ºos similares (mesma categoria ou departamento)
+    // Buscar serviços similares (mesma categoria ou departamento)
     const similarServices = await prisma.serviceSimplified.findMany({
       where: {
         isActive: true,
@@ -548,14 +533,14 @@ router.get('/:id/similar', async (req, res) => {
       services: similarServices
         });
   } catch (error) {
-    console.error('Erro ao buscar servi+ºos similares:', error);
+    console.error('Erro ao buscar serviços similares:', error);
     return res.status(500).json({ error: 'Erro interno do servidor' });
   }
 });
 
-// Middleware de autentica+º+úo para rota de solicita+º+úo (outras rotas n+úo precisam de auth)
-// POST /api/services/:id/request - Solicitar um servi+ºo
-// IMPORTANTE: Aplicar middlewares na ordem: upload -> auth -> valida+º+úo
+// Middleware de autenticação para rota de solicitação (outras rotas não precisam de auth)
+// POST /api/services/:id/request - Solicitar um serviço
+// IMPORTANTE: Aplicar middlewares na ordem: upload -> auth -> validação
 
 router.post('/:id/request', (req, res, next) => {
   uploadDocuments(req, res, (err) => {
@@ -578,11 +563,10 @@ router.post('/:id/request', (req, res, next) => {
     // Se é admin criando para cidadão, usar o adminCitizenId
     if (adminCitizenId && (req as any).user) {
       citizenId = adminCitizenId;
-      console.log('🔐 Admin criando protocolo para cidadão:', citizenId);
     }
 
     if (!citizenId) {
-      return res.status(401).json({ error: 'Cidad+úo n+úo autenticado' });
+      return res.status(401).json({ error: 'Cidadão não autenticado' });
     }
 
     const service = await prisma.serviceSimplified.findFirst({
@@ -593,32 +577,12 @@ router.post('/:id/request', (req, res, next) => {
       });
 
     if (!service) {
-      return res.status(404).json({ error: 'Servi+ºo n+úo encontrado ou inativo' });
+      return res.status(404).json({ error: 'Serviço não encontrado ou inativo' });
     }
 
     // Processar arquivos enviados (se houver)
     const uploadedFiles = (req as any).files || [];
 
-    console.log('\n========== POST /api/citizen/services/:id/request ==========');
-    console.log('Service ID:', serviceId);
-    console.log('Citizen ID:', citizenId);
-    console.log('Files received:', uploadedFiles.length);
-
-    // Debug detalhado de arquivos
-    if (uploadedFiles && uploadedFiles.length > 0) {
-      console.log('📁 Arquivos processados pelo Multer:');
-      uploadedFiles.forEach((file: Express.Multer.File, idx: number) => {
-        console.log(`  [${idx}] ${file.originalname} - ${file.size} bytes - ${file.mimetype}`);
-        console.log(`      fieldname: ${file.fieldname}`);
-        console.log(`      path: ${file.path}`);
-      });
-    } else {
-      console.log('⚠️  NENHUM arquivo recebido pelo Multer!');
-      console.log('   req.files:', (req as any).files);
-      console.log('   req.file:', (req as any).file);
-    }
-
-    console.log('📋 req.body keys:', Object.keys(req.body));
 
     // ✅ EXTRAÇÃO ROBUSTA: Aceitar múltiplos formatos
     let documentTypes: string[] = [];
@@ -638,18 +602,15 @@ router.post('/:id/request', (req, res, next) => {
       ).filter(Boolean);
     }
 
-    console.log('🏷️  Document Types extraídos:', documentTypes);
-    console.log('📦 Total de arquivos:', uploadedFiles.length);
 
     // Mapear arquivos para estrutura de attachments
     const attachments = uploadedFiles.map((file: Express.Multer.File, index: number) => {
       const documentType = documentTypes[index];
 
       if (!documentType) {
-        console.warn(`   ⚠️  Arquivo ${index} (${file.originalname}) SEM documentType definido!`);
+        console.warn(`[Service Request] arquivo ${index} sem tipo de documento`);
       }
 
-      console.log(`   → Arquivo ${index}: ${file.originalname} → Tipo: ${documentType || 'INDEFINIDO'}`);
 
       return {
         filename: file.filename,
@@ -661,7 +622,6 @@ router.post('/:id/request', (req, res, next) => {
       };
     });
 
-    console.log('­ƒôª Attachments processados:', attachments.length);
 
     // Parse customFormData se for string (vindo de FormData)
     let customFormData = req.body.customFormData;
@@ -669,51 +629,46 @@ router.post('/:id/request', (req, res, next) => {
       try {
         customFormData = JSON.parse(customFormData);
       } catch (e) {
-        console.warn('Erro ao parsear customFormData:', e);
+        console.warn('[Service Request] customFormData ilegível');
         customFormData = {};
       }
     }
 
-    console.log('­ƒôï [Service Request] customFormData recebido:', {
-      fields: Object.keys(customFormData || {}),
-      data: customFormData,
-      hasData: customFormData && Object.keys(customFormData).length > 0
-    });
 
     // ============================================================================
-    // DOCUMENTA+ç+âO: Estrutura do customFormData
+    // DOCUMENTAÇÃO: Estrutura do customFormData
     // ============================================================================
     // customFormData deve conter APENAS:
-    // 1. Campos espec+¡ficos do servi+ºo (ex: cartaoSUS, tipoAtendimento, descricao)
-    // 2. programId (se for inscri+º+úo em programa)
-    // 3. linkedCitizens (se houver vincula+º+úo de cidad+úos estruturada)
+    // 1. Campos específicos do serviço (ex: cartaoSUS, tipoAtendimento, descricao)
+    // 2. programId (se for inscrição em programa)
+    // 3. linkedCitizens (se houver vinculação de cidadãos estruturada)
     //    Formato: [{ linkedCitizenId, linkType, role, contextData }]
     //
-    // customFormData N+âO deve conter:
+    // customFormData NÃO deve conter:
     // - citizen_name, citizen_cpf, citizen_email, etc. (preenchidos automaticamente pelo backend via citizenId)
-    // - Dados do cidad+úo autenticado (v+¬m do token JWT httpOnly)
+    // - Dados do cidadão autenticado (vêm do token JWT httpOnly)
     //
     // O backend enriquece automaticamente com:
-    // - citizenId (do token de autentica+º+úo)
-    // - Dados de composi+º+úo familiar (familyStatsService)
+    // - citizenId (do token de autenticação)
+    // - Dados de composição familiar (familyStatsService)
     // ============================================================================
 
-    // Validar customFormData contra o JSON Schema do servi+ºo (se houver)
+    // Validar customFormData contra o JSON Schema do serviço (se houver)
     if (customFormData && Object.keys(customFormData).length > 0) {
       const validation = validateServiceFormData(service, customFormData);
 
       if (!validation.valid) {
-        console.warn('ÔØî [Service Request] Valida+º+úo falhou:', {
-          errors: validation.errors,
+        console.warn('[Service Request] Validação falhou:', {
+          errorCount: validation.errors.length,
           receivedFields: Object.keys(customFormData),
           serviceName: service.name,
           serviceId: service.id
         });
 
         return res.status(400).json({
-          error: 'Dados do formul+írio inv+ílidos',
+          error: 'Dados do formulário inválidos',
           details: validation.errors,
-          // Ô£à DEBUG INFO: Ajuda a identificar qual campo est+í falhando
+          // DEBUG INFO: Ajuda a identificar qual campo está falhando
           debug: process.env.NODE_ENV === 'development' ? {
             receivedFields: Object.keys(customFormData),
             failedFields: validation.errors
@@ -723,10 +678,6 @@ router.post('/:id/request', (req, res, next) => {
           } : undefined
         });
       }
-
-      console.log('Ô£à [Service Request] Valida+º+úo OK - campos v+ílidos:', Object.keys(customFormData));
-    } else {
-      console.log('Ô䦴©Å [Service Request] Nenhum customFormData enviado (servi+ºo SEM_DADOS ou apenas description)');
     }
 
     const {
@@ -741,14 +692,13 @@ router.post('/:id/request', (req, res, next) => {
       try {
         locationData = JSON.parse(locationData);
       } catch (e) {
-        console.warn('Erro ao parsear locationData:', e);
+        console.warn('[Service Request] locationData ilegível');
         locationData = undefined;
       }
     }
-    console.log('📍 [Service Request] locationData parseado:', locationData);
 
     if (!description || description.trim().length === 0) {
-      return res.status(400).json({ error: 'Descri+º+úo +® obrigat+¦ria' });
+      return res.status(400).json({ error: 'Descrição é obrigatória' });
     }
     const { protocolModuleService } = await import('../services/protocol-module.service');
 
@@ -758,11 +708,6 @@ router.post('/:id/request', (req, res, next) => {
       ...customFormData
         };
 
-    console.log('­ƒôÑ Dados recebidos do frontend:');
-    console.log('  - citizenId:', citizenId);
-    console.log('  - serviceId:', serviceId);
-    console.log('  - customFormData:', JSON.stringify(customFormData, null, 2));
-    console.log('  - moduleFormData (com citizenId):', JSON.stringify(moduleFormData, null, 2));
 
     // Nível mínimo do serviço (Bronze/Prata/Ouro)
     const levelBlock = await checkServiceLevel(citizenId, serviceId);
@@ -771,7 +716,6 @@ router.post('/:id/request', (req, res, next) => {
     }
 
     // ✅ VALIDAÇÃO DE UNICIDADE: Verificar se cidadão pode criar este protocolo
-    console.log('🔍 Validando unicidade do protocolo...');
     const uniquenessValidation = await validateProtocolUniqueness(
       citizenId,
       serviceId,
@@ -779,7 +723,6 @@ router.post('/:id/request', (req, res, next) => {
     );
 
     if (!uniquenessValidation.canCreate) {
-      console.log(`   ❌ Validação falhou: ${uniquenessValidation.reason}`);
       return res.status(400).json({
         error: uniquenessValidation.errorMessage || 'Não é possível criar este protocolo',
         reason: uniquenessValidation.reason,
@@ -787,13 +730,12 @@ router.post('/:id/request', (req, res, next) => {
       });
     }
 
-    console.log('   ✓ Validação de unicidade passou');
 
     const result = await protocolModuleService.createProtocolWithModule({
       citizenId,
       serviceId,
       formData: moduleFormData,
-      description, // Descri+º+úo fornecida pelo cidad+úo
+      description, // Descrição fornecida pelo cidadão
       // No balcão, registra o servidor que atendeu (rastreabilidade)
       createdById: adminCitizenId && (req as any).user ? (req as any).user.id : undefined,
       latitude: locationData?.latitude,
@@ -804,16 +746,6 @@ router.post('/:id/request', (req, res, next) => {
       // Servidor pedindo em nome do cidadão = balcão; senão, o próprio cidadão no portal
       channel: adminCitizenId && (req as any).user ? 'BALCAO' : 'PORTAL'
         });
-
-    console.log(`Ô£à Protocolo ${result.protocol.number} criado ${result.hasModule ? 'COM m+¦dulo' : 'SEM m+¦dulo'}`);
-    if (result.hasModule) {
-      console.log(`   Protocolo vinculado ao m+¦dulo: ${result.protocol.moduleType}`);
-    }
-
-    console.log(`Protocolo ${result.protocol.number} criado ${result.hasModule ? 'COM módulo' : 'SEM módulo'}`);
-    if (result.hasModule) {
-      console.log(`   Protocolo vinculado ao módulo: ${result.protocol.moduleType}`);
-    }
 
     // Persistir documentos reais na tabela protocol_documents
     let uploadedDocsResult: any[] = [];
@@ -826,7 +758,6 @@ router.post('/:id/request', (req, res, next) => {
           documentTypes
         });
         uploadedDocsResult = uploadResult.uploadedDocuments || [];
-        console.log(`Documentos salvos em protocol_documents para o protocolo ${result.protocol.id}`);
       } catch (docErr) {
         console.error('Erro ao salvar documentos do protocolo:', docErr);
       }
@@ -862,43 +793,43 @@ router.post('/:id/request', (req, res, next) => {
       protocol: fullProtocol
         });
   } catch (error) {
-    console.error('Erro ao solicitar servi+ºo:', error);
+    // só o tipo: a mensagem do Prisma repete os dados do pedido
+    console.error('Erro ao solicitar serviço:', (error as any)?.code || (error as any)?.name || 'erro');
 
-    // Verificar se +® erro de valida+º+úo de neg+¦cio
+    // Verificar se é erro de validação de negócio
     if (error instanceof Error) {
       const errorMessage = error.message.toLowerCase();
 
-      // Erros de duplica+º+úo/valida+º+úo devem retornar 400 (Bad Request) ou 409 (Conflict)
+      // Erros de duplicação/validação devem retornar 400 (Bad Request) ou 409 (Conflict)
       if (
-        errorMessage.includes('j+í est+í cadastrado') ||
-        errorMessage.includes('j+í existe') ||
+        errorMessage.includes('já está cadastrado') ||
+        errorMessage.includes('já existe') ||
         errorMessage.includes('duplicado') ||
-        errorMessage.includes('n+úo encontrado') ||
-        errorMessage.includes('obrigat+¦rio') ||
-        errorMessage.includes('inv+ílido')
+        errorMessage.includes('não encontrado') ||
+        errorMessage.includes('obrigatório') ||
+        errorMessage.includes('inválido')
       ) {
         return res.status(400).json({
           error: error.message,
-          details: 'Erro de valida+º+úo'
+          details: 'Erro de validação'
         });
       }
     }
 
-    // Outros erros s+úo 500
+    // Outros erros são 500
     return res.status(500).json({
-      error: 'Erro interno do servidor',
-      details: error instanceof Error ? error.message : 'Erro desconhecido'
-        });
+      error: 'Não foi possível enviar o pedido agora. Tente de novo em alguns minutos.'
+    });
   }
 });
 
-// POST /api/services/:id/favorite - Favoritar servi+ºo (futuro)
+// POST /api/services/:id/favorite - Favoritar serviço (futuro)
 router.post('/:id/favorite', async (req, res) => {
   try {
-    // Implementa+º+úo futura para favoritos
+    // Implementação futura para favoritos
     res.json({ message: 'Funcionalidade de favoritos em desenvolvimento' });
   } catch (error) {
-    console.error('Erro ao favoritar servi+ºo:', error);
+    console.error('Erro ao favoritar serviço:', error);
     res.status(500).json({ error: 'Erro interno do servidor' });
   }
 });
@@ -908,8 +839,8 @@ router.post('/:id/favorite', async (req, res) => {
 // ============================================================================
 
 /**
- * Calcula dist+óncia entre dois pontos (f+¦rmula de Haversine)
- * Retorna dist+óncia em km
+ * Calcula distância entre dois pontos (fórmula de Haversine)
+ * Retorna distância em km
  */
 function calculateDistance(
   lat1: number,

@@ -159,7 +159,6 @@ export class ProtocolServiceSimplified {
       // Geocodificar se temos endereço
       if (addressToGeocode) {
         try {
-          console.log(`🌍 Geocodificando protocolo: ${addressToGeocode}`)
           const geoResult = await GeocodingService.geocodeAddress(addressToGeocode)
 
           if (geoResult && GeocodingService.isValidBrazilCoordinates(geoResult.latitude, geoResult.longitude)) {
