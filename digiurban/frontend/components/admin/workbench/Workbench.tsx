@@ -7,6 +7,7 @@ import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { openCommandPalette } from '@/components/admin/command/CommandPalette'
+import { senseClass } from '@/lib/senses'
 import { cn } from '@/lib/utils'
 import { CheckCircle2, ChevronRight, Search } from 'lucide-react'
 
@@ -38,6 +39,8 @@ export interface WorkbenchData {
   itens: WorkbenchItem[]
   contagem: Partial<Record<WorkbenchTipo, number>>
   apps: Array<{ app: string; quantidade: number; link: string }>
+  /** pedidos já conferidos; são os mesmos de `itens` (não somar) */
+  prontosParaDecidir?: { total: number; itens: WorkbenchItem[] }
   geradoEm: string
 }
 
@@ -118,6 +121,55 @@ export function WorkbenchHeader({ data, loading }: { data?: WorkbenchData; loadi
         <kbd className="hidden rounded border px-1.5 text-xs sm:inline">Ctrl+K</kbd>
       </button>
     </div>
+  )
+}
+
+function ItemRow({ item }: { item: WorkbenchItem }) {
+  return (
+    <Link
+      href={item.link}
+      className="flex items-center gap-3 p-3 transition-colors hover:bg-muted/40"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{item.titulo}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {TIPO_LABEL[item.tipo]}
+          {item.subtitulo ? ` · ${item.subtitulo}` : ''}
+        </p>
+      </div>
+      {formatPrazo(item) && (
+        <span className={cn('shrink-0 text-xs', item.atrasado ? 'font-semibold text-red-600' : 'text-muted-foreground')}>
+          {formatPrazo(item)}
+        </span>
+      )}
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+    </Link>
+  )
+}
+
+const PRONTOS_VISIVEIS = 5
+
+/** Pedidos com tudo conferido. Continuam também na lista por prazo, logo abaixo. */
+function ReadyToDecide({ data }: { data: NonNullable<WorkbenchData['prontosParaDecidir']> }) {
+  const [todos, setTodos] = useState(false)
+  const itens = todos ? data.itens : data.itens.slice(0, PRONTOS_VISIVEIS)
+  return (
+    <section className="space-y-2">
+      <h2 className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
+        <span className={senseClass('done')}>Prontos para decidir ({data.total})</span>
+        <span className="font-normal text-muted-foreground">Já conferidos. Também aparecem na lista abaixo.</span>
+      </h2>
+      <div className="divide-y rounded-md border bg-card">
+        {itens.map((item) => (
+          <ItemRow key={item.id} item={item} />
+        ))}
+      </div>
+      {!todos && data.itens.length > PRONTOS_VISIVEIS && (
+        <button type="button" onClick={() => setTodos(true)} className="text-sm font-medium text-primary hover:underline">
+          Mostrar mais {data.itens.length - PRONTOS_VISIVEIS}
+        </button>
+      )}
+    </section>
   )
 }
 
@@ -212,6 +264,10 @@ export function WorkbenchList({
             </div>
           )}
 
+          {(ativo === 'tudo' || ativo === 'pedido') && !!data.prontosParaDecidir?.itens.length && (
+            <ReadyToDecide data={data.prontosParaDecidir} />
+          )}
+
           {GRUPOS.map((g) => {
             const doGrupo = itens.filter((i) => i.urgencia === g.key)
             if (doGrupo.length === 0) return null
@@ -222,25 +278,7 @@ export function WorkbenchList({
                 </h2>
                 <div className="divide-y rounded-md border bg-card">
                   {doGrupo.map((item) => (
-                    <Link
-                      key={`${item.tipo}-${item.id}`}
-                      href={item.link}
-                      className="flex items-center gap-3 p-3 transition-colors hover:bg-muted/40"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">{item.titulo}</p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {TIPO_LABEL[item.tipo]}
-                          {item.subtitulo ? ` · ${item.subtitulo}` : ''}
-                        </p>
-                      </div>
-                      {formatPrazo(item) && (
-                        <span className={cn('shrink-0 text-xs', item.atrasado ? 'font-semibold text-red-600' : 'text-muted-foreground')}>
-                          {formatPrazo(item)}
-                        </span>
-                      )}
-                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    </Link>
+                    <ItemRow key={`${item.tipo}-${item.id}`} item={item} />
                   ))}
                 </div>
               </section>

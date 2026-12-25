@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -40,8 +41,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
-import { PendingCreationContext } from './protocol-pending-context'
+import { PendingCreationContext, savePendingDraft } from './protocol-pending-context'
 import { protocolSense } from '@/lib/senses'
+import { ReadinessCard } from '@/components/admin/readiness/ReadinessCard'
+import { BlanksNotice, ReplyTextPicker } from '@/components/admin/readiness/ReplyTextPicker'
+import { CitizenAsk, isStageNextStep, openBlanks, readinessKey, useReadinessCard } from '@/components/admin/readiness/readiness'
+import { useDecisionMetric } from '@/components/admin/readiness/staff-metrics'
 
 interface StageValidation {
   canProgress: boolean
@@ -101,6 +106,22 @@ export function ProtocolHeader({
   const createPendingActionLabel = currentStage?.metadata?.actionLabels?.CREATE_PENDING || 'Criar Pendência'
   const requestInfoActionLabel = currentStage?.metadata?.actionLabels?.REQUEST_INFO || 'Solicitar informações'
   const isConclusionStage = stageType === 'CONCLUSION'
+
+  const queryClient = useQueryClient()
+  const isClosed = status === 'CONCLUIDO' || status === 'CANCELADO'
+  const readinessCard = useReadinessCard(protocolId)
+  const card = isClosed ? null : readinessCard
+  useDecisionMetric(protocolId, status)
+
+  // toda ação da tela recarrega o pedido e entrega uma etapa nova: refaz a conferência junto
+  const firstLoad = useRef(true)
+  useEffect(() => {
+    if (firstLoad.current) {
+      firstLoad.current = false
+      return
+    }
+    void queryClient.invalidateQueries({ queryKey: readinessKey(protocolId) })
+  }, [queryClient, protocolId, status, currentStage])
 
   // Validar etapa atual
   const loadValidation = async () => {
@@ -312,6 +333,24 @@ export function ProtocolHeader({
     })
   }
 
+  // mesma tela de pendência de sempre, já com os itens marcados e o texto pronto para ajustar
+  const handleAskCitizen = (ask: CitizenAsk) => {
+    savePendingDraft(protocolId, { title: ask.title, text: ask.text })
+    onCreatePendingRequest?.({
+      sourceAction: 'CREATE_PENDING',
+      stageId: currentStage?.id,
+      stageName: currentStage?.stageName,
+      validation: { missingDocuments: ask.documents, missingFormFields: ask.fields },
+      fromCard: true,
+      textOnly: ask.textOnly,
+    })
+  }
+
+  const handleSuggestedReply = () => {
+    if (card && !message.trim()) setMessage(card.reply.text)
+    setShowMessageModal(true)
+  }
+
   return (
     <>
       <div className="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-sm">
@@ -355,6 +394,7 @@ export function ProtocolHeader({
             {showActions && allowedActions.includes('APPROVE') && (
               <Button
                 size="sm"
+                variant={isStageNextStep(card) ? 'default' : 'outline'}
                 onClick={() => {
                   loadValidation().then(() => setShowApproveModal(true))
                 }}
@@ -436,9 +476,15 @@ export function ProtocolHeader({
         </div>
       </div>
 
+      {card && (
+        <div className="container mx-auto max-w-7xl px-4 pt-6 sm:px-6">
+          <ReadinessCard protocolId={protocolId} card={card} onAskCitizen={handleAskCitizen} onReply={handleSuggestedReply} />
+        </div>
+      )}
+
       {/* Modal de Aprovação */}
       <Dialog open={showApproveModal} onOpenChange={setShowApproveModal}>
-        <DialogContent>
+        <DialogContent className="overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{approveActionLabel}: {currentStage?.stageName}</DialogTitle>
             <DialogDescription>
@@ -451,16 +497,22 @@ export function ProtocolHeader({
           </DialogHeader>
 
           <div className="space-y-3">
+            {card && isConclusionStage && (
+              <ReplyTextPicker card={card} value={notes} onChange={setNotes} kinds={['CONCLUDED']} />
+            )}
             <div>
-              <Label htmlFor="approve-notes">Observações (opcional)</Label>
+              <Label htmlFor="approve-notes">
+                {card && isConclusionStage ? 'Resposta ao cidadão (opcional)' : 'Observações (opcional)'}
+              </Label>
               <Textarea
                 id="approve-notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Adicione observações sobre a aprovação..."
-                rows={3}
+                rows={card && isConclusionStage ? 7 : 3}
               />
             </div>
+            <BlanksNotice text={notes} />
 
             {validation && !validation.canProgress && (
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-md">
@@ -478,7 +530,7 @@ export function ProtocolHeader({
             <Button variant="outline" onClick={() => setShowApproveModal(false)} disabled={isSubmitting}>
               Cancelar
             </Button>
-            <Button onClick={handleApprove} disabled={isSubmitting}>
+            <Button onClick={handleApprove} disabled={isSubmitting || openBlanks(notes).length > 0}>
               {isSubmitting ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -536,7 +588,7 @@ export function ProtocolHeader({
 
       {/* Modal de Mensagem */}
       <Dialog open={showMessageModal} onOpenChange={setShowMessageModal}>
-        <DialogContent>
+        <DialogContent className="overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Enviar Mensagem ao Cidadão</DialogTitle>
             <DialogDescription>
@@ -545,6 +597,7 @@ export function ProtocolHeader({
           </DialogHeader>
 
           <div className="space-y-3">
+            {card && <ReplyTextPicker card={card} value={message} onChange={setMessage} />}
             <div>
               <Label htmlFor="message">Mensagem *</Label>
               <Textarea
@@ -552,17 +605,18 @@ export function ProtocolHeader({
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Escreva a mensagem..."
-                rows={4}
+                rows={card ? 9 : 4}
                 required
               />
             </div>
+            <BlanksNotice text={message} />
           </div>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowMessageModal(false)} disabled={isSubmitting}>
               Cancelar
             </Button>
-            <Button onClick={handleSendMessage} disabled={isSubmitting || !message.trim()}>
+            <Button onClick={handleSendMessage} disabled={isSubmitting || !message.trim() || openBlanks(message).length > 0}>
               {isSubmitting ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />

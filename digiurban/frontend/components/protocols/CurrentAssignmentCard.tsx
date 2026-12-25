@@ -126,9 +126,9 @@ export function CurrentAssignmentCard({ protocolId, onReassign }: CurrentAssignm
             <UserPlus className="h-8 w-8 mx-auto text-gray-400 mb-2" />
             <p className="text-sm text-gray-600 mb-3">Protocolo não atribuído</p>
             {onReassign && (
-              <Button size="sm" onClick={onReassign}>
+              <Button size="sm" variant="outline" onClick={onReassign}>
                 <UserPlus className="h-4 w-4 mr-2" />
-                Atribuir Agora
+                Atribuir agora
               </Button>
             )}
           </div>

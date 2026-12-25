@@ -2,7 +2,7 @@
 import { confirmDialog } from '@/lib/dialogs'
 
 import { Skeleton } from '@/components/ui/skeleton'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { Card } from '@/components/ui/card'
@@ -70,6 +70,7 @@ export default function ProtocolDetailPage() {
   const [validation, setValidation] = useState<any>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState('')
+  const appliedTab = useRef<string | null>(null)
 
   // Estados para diálogos de atribuição
   const [showAssignDialog, setShowAssignDialog] = useState(false)
@@ -101,7 +102,9 @@ export default function ProtocolDetailPage() {
   // Inicializar tab ativo quando modo for detectado
   useEffect(() => {
     const requestedTab = searchParams.get('tab')
-    if (requestedTab && availableTabs.includes(requestedTab) && activeTab !== requestedTab) {
+    // o ?tab= vale uma vez: depois disso, a pessoa troca de aba à vontade
+    if (requestedTab && availableTabs.includes(requestedTab) && appliedTab.current !== requestedTab) {
+      appliedTab.current = requestedTab
       setActiveTab(requestedTab)
       return
     }

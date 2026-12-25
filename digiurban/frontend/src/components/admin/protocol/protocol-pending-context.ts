@@ -20,7 +20,17 @@ export interface PendingCreationContext {
     [key: string]: any
   }
   validation?: StageValidationContext | null
+  /** veio do cartão de conferência: o texto está em `readPendingDraft` */
+  fromCard?: boolean
+  /** não há documento nem campo para marcar: o pedido vai só no texto */
+  textOnly?: boolean
 }
+
+// O texto traz o primeiro nome do cidadão: fica só em memória, nunca no endereço da página
+const pendingDrafts = new Map<string, { title: string; text: string }>()
+export const savePendingDraft = (protocolId: string, draft: { title: string; text: string }) => pendingDrafts.set(protocolId, draft)
+export const readPendingDraft = (protocolId: string) => pendingDrafts.get(protocolId)
+export const clearPendingDraft = (protocolId: string) => pendingDrafts.delete(protocolId)
 
 export function encodePendingCreationContext(context?: PendingCreationContext | null): string {
   if (!context) return ''

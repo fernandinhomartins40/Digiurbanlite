@@ -21,6 +21,7 @@ import {
 import { WorkflowProgressBar } from './WorkflowProgressBar'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { useToast } from '@/hooks/use-toast'
+import { isStageNextStep, useReadinessCard } from '@/components/admin/readiness/readiness'
 import { DocumentSigningModalSimple } from '@/components/shared/DocumentSigningModalSimple'
 
 interface CompletingProtocolViewProps {
@@ -41,6 +42,7 @@ interface CompletingProtocolViewProps {
     status: string
     completedAt?: Date | string
     notes?: string
+    metadata?: any
   }>
   documents: any[]
   formData: Record<string, any>
@@ -64,6 +66,11 @@ export function CompletingProtocolView({
   const [isSending, setIsSending] = useState(false)
   const [isCompleting, setIsCompleting] = useState(false)
   const [sendMessage, setSendMessage] = useState('')
+
+  // com o cartão, o destaque da tela é o próximo passo (no cabeçalho ou no cartão)
+  const card = useReadinessCard(protocol.id)
+  const canConcludeAbove = stages.some(s => s.status === 'IN_PROGRESS' && s.metadata?.allowedActions?.includes('APPROVE'))
+  const secondary = card && (canConcludeAbove || !isStageNextStep(card)) ? 'outline' as const : 'default' as const
 
   // Estatísticas
   const completedStages = stages.filter(s => s.status === 'COMPLETED').length
@@ -462,6 +469,7 @@ export function CompletingProtocolView({
                 </div>
               ) : (
                 <Button
+                  variant={secondary}
                   onClick={handleGenerateDocument}
                   disabled={isGenerating}
                   className="w-full"
@@ -520,6 +528,7 @@ export function CompletingProtocolView({
               </div>
 
               <Button
+                variant={secondary}
                 onClick={handleSendToCitizen}
                 disabled={isSending || !generatedDocument || !generatedDocument.isSigned || !sendMessage.trim()}
                 className="w-full"
@@ -554,7 +563,8 @@ export function CompletingProtocolView({
               onClick={handleCompleteProtocol}
               disabled={isCompleting || !generatedDocument || !generatedDocument.isSigned}
               size="lg"
-              className="bg-green-600 hover:bg-green-700 shrink-0"
+              variant={secondary}
+              className={secondary === 'outline' ? 'shrink-0' : 'bg-green-600 hover:bg-green-700 shrink-0'}
             >
               {isCompleting ? (
                 <>Concluindo...</>

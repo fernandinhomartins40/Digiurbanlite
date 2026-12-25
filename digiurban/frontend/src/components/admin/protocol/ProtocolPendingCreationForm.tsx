@@ -22,7 +22,8 @@ import {
 } from '@/lib/protocol-document-matching'
 import { extractFieldsFromSchema } from '@/lib/schema-field-extractor'
 import { PendingType } from '@/types/protocol-enhancements'
-import { PendingCreationContext } from './protocol-pending-context'
+import { clearPendingDraft, PendingCreationContext, readPendingDraft } from './protocol-pending-context'
+import { reportAskedCitizen, useActiveTime } from '@/components/admin/readiness/staff-metrics'
 
 interface ProtocolDocumentOption {
   key: string
@@ -89,7 +90,7 @@ function parseJsonIfString<T = any>(value: unknown): T | null {
   return null
 }
 
-function buildDefaultDraft(context?: PendingCreationContext | null): PendingDraft {
+function buildDefaultDraft(protocolId: string, context?: PendingCreationContext | null): PendingDraft {
   const missingDocuments = context?.validation?.missingDocuments || []
   const missingFields = context?.validation?.missingFormFields || []
   const sourceAction = context?.sourceAction || 'MANUAL'
@@ -98,7 +99,7 @@ function buildDefaultDraft(context?: PendingCreationContext | null): PendingDraf
   let type = PendingType.DOCUMENT
   if (sourceAction === 'REQUEST_INFO') {
     type = PendingType.INFORMATION
-  } else if (missingDocuments.length === 0 && missingFields.length > 0) {
+  } else if (missingDocuments.length === 0 && (missingFields.length > 0 || context?.textOnly)) {
     type = PendingType.INFORMATION
   }
 
@@ -116,10 +117,13 @@ function buildDefaultDraft(context?: PendingCreationContext | null): PendingDraf
   if (missingFields.length > 0) descriptionParts.push(`Informações faltantes: ${missingFields.join(', ')}`)
   if ((context?.validation?.blockers || []).length > 0) descriptionParts.push(`Motivo: ${context?.validation?.blockers?.join(' | ')}`)
 
+  // texto do cartão de conferência, para a pessoa ler e ajustar antes de criar
+  const ready = context?.fromCard ? readPendingDraft(protocolId) : undefined
+
   return {
     type,
-    title,
-    description: descriptionParts.join('\n') || `Pendência criada na etapa ${stageName}.`,
+    title: ready?.title || title,
+    description: ready?.text || descriptionParts.join('\n') || `Pendência criada na etapa ${stageName}.`,
     dueDate: '',
     blocksProgress: true,
     documentKeys: [],
@@ -342,16 +346,17 @@ export function ProtocolPendingCreationForm({
   onCreated,
   onCancel,
 }: ProtocolPendingCreationFormProps) {
-  const [draft, setDraft] = useState(() => buildDefaultDraft(creationContext))
+  const [draft, setDraft] = useState(() => buildDefaultDraft(protocolId, creationContext))
   const [documents, setDocuments] = useState<ProtocolDocumentOption[]>([])
   const [dataFields, setDataFields] = useState<ProtocolDataFieldOption[]>([])
   const [loadingContext, setLoadingContext] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const { toast } = useToast()
+  useActiveTime(protocolId)
 
   useEffect(() => {
-    setDraft(buildDefaultDraft(creationContext))
-  }, [creationContext])
+    setDraft(buildDefaultDraft(protocolId, creationContext))
+  }, [protocolId, creationContext])
 
   useEffect(() => {
     const loadContext = async () => {
@@ -529,7 +534,7 @@ export function ProtocolPendingCreationForm({
       return
     }
 
-    if (canSelectField && draft.fieldKeys.length === 0) {
+    if (canSelectField && draft.fieldKeys.length === 0 && !creationContext?.textOnly) {
       toast({
         title: 'Selecione os dados',
         description: 'Escolha pelo menos um campo ou dado exigido pelo serviço para esta pendência.',
@@ -552,6 +557,8 @@ export function ProtocolPendingCreationForm({
         throw new Error(payload?.error || 'Erro ao criar pendência')
       }
 
+      clearPendingDraft(protocolId)
+      reportAskedCitizen(service?.id)
       toast({
         title: 'Pendência criada',
         description: 'A pendência foi criada com sucesso.',

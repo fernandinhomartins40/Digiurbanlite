@@ -45,7 +45,7 @@ export function WorkflowProgressBar({ stages, compact = false }: WorkflowProgres
     return (
       <div className="space-y-2">
         <div className="flex items-center justify-between text-sm">
-          <span className="text-gray-600">Progresso do workflow</span>
+          <span className="text-gray-600">Etapas do pedido</span>
           <span className="font-medium text-gray-900">
             {completedCount} de {totalCount} etapas
           </span>
@@ -59,12 +59,12 @@ export function WorkflowProgressBar({ stages, compact = false }: WorkflowProgres
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
-          <h3 className="text-sm font-medium text-gray-900">Progresso do workflow</h3>
+          <h3 className="text-sm font-medium text-gray-900">Etapas do pedido</h3>
           <Badge variant="outline" className="text-xs">
             {completedCount}/{totalCount}
           </Badge>
         </div>
-        <span className="text-sm text-gray-600">{Math.round(progressPercentage)}% conclu?do</span>
+        <span className="text-sm text-gray-600">{Math.round(progressPercentage)}% concluído</span>
       </div>
 
       <Progress value={progressPercentage} className="h-3" />
@@ -119,7 +119,7 @@ export function WorkflowProgressBar({ stages, compact = false }: WorkflowProgres
       <div className="flex flex-wrap gap-4 border-t pt-2 text-xs text-gray-600">
         <div className="flex items-center gap-1.5">
           <CheckCircle2 className="h-4 w-4 text-green-600" />
-          <span>Conclu?da</span>
+          <span>Concluída</span>
         </div>
         <div className="flex items-center gap-1.5">
           <Clock className="h-4 w-4 text-blue-600" />

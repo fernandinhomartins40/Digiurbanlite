@@ -16,6 +16,8 @@ import {
 } from 'lucide-react'
 import type { ProtocolStageMetadata } from '@/types/protocol-enhancements'
 import { matchProtocolDocumentLabel } from '@/lib/protocol-document-matching'
+import { useParams } from 'next/navigation'
+import { useReadinessCard } from '@/components/admin/readiness/readiness'
 
 interface StageFocusCardProps {
   currentStage: {
@@ -46,6 +48,8 @@ export function StageFocusCard({
   documents = [],
   pendings = []
 }: StageFocusCardProps) {
+  // com o cartão de conferência na tela, o próximo passo e a situação são ditos só por ele
+  const hasCard = useReadinessCard(String(useParams()?.id || '')) !== null
   const requiredDocs = currentStage.metadata?.requiredDocumentTypes || []
   const requiredFields = currentStage.metadata?.requiredInputFieldIds || []
   const allowedActions = currentStage.metadata?.allowedActions || []
@@ -153,15 +157,17 @@ export function StageFocusCard({
           {/* Informações da Etapa */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {/* Ação Necessária */}
-            <div className="flex items-center gap-2 text-sm">
-              <AlertCircle className="h-4 w-4 text-blue-600 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-blue-600 font-medium">Ação Necessária</p>
-                <p className="text-sm text-blue-900 font-semibold truncate">
-                  {getRequiredAction()}
-                </p>
+            {!hasCard && (
+              <div className="flex items-center gap-2 text-sm">
+                <AlertCircle className="h-4 w-4 text-blue-600 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-blue-600 font-medium">Ação Necessária</p>
+                  <p className="text-sm text-blue-900 font-semibold truncate">
+                    {getRequiredAction()}
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Prazo */}
             {daysRemaining !== null && (
@@ -218,7 +224,7 @@ export function StageFocusCard({
             )}
 
             {/* Status OK */}
-            {validation?.canProgress && openPendings === 0 && (
+            {!hasCard && validation?.canProgress && openPendings === 0 && (
               <div className="flex items-center gap-2 text-sm">
                 <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0" />
                 <div className="min-w-0 flex-1">
