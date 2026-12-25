@@ -3,7 +3,7 @@
  * Leitura: toda a equipe da plataforma. Alterar e rodar agora: só PLATFORM_ADMIN.
  */
 
-import { Router, Request } from 'express';
+import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { platformAuthMiddleware, requirePlatformRole, PlatformAuthenticatedRequest } from '../middleware/platform-auth';
 import { logAuditEvent } from '../utils/audit-logger';
@@ -12,6 +12,7 @@ import { prisma } from '../lib/prisma';
 import { runAsPlatform } from '../lib/tenant-context';
 import facePlatformClientService from '../services/face-platform-client.service';
 import { getDocScannerSettings } from '../services/doc-reading/doc-reading.service';
+import { getFieldCipherStatus, openAllFieldCiphers, setFieldCipherOptions, verifySealed } from '../services/citizen-field-crypto/convert.service';
 
 const router = Router();
 router.use(platformAuthMiddleware);
@@ -213,6 +214,56 @@ router.post('/retention/face/run', ADMIN, async (req, res) => {
     res.json({ success: true, summary });
   } catch (error: any) {
     res.status(Number(error?.status) || 500).json({ error: error?.message || 'Erro ao aplicar o prazo da biometria' });
+  }
+});
+
+// ---------------- Cifra de RG, nome da mãe e renda (docs/CIFRA-DADOS-CIDADAO.md) ----------------
+
+function cipherError(res: Response, error: any) {
+  if (error instanceof z.ZodError) return res.status(400).json({ error: 'Dados inválidos' });
+  // FieldCipherError e CardKeyError já trazem a frase certa e o código
+  if (['FieldCipherError', 'CardKeyError'].includes(error?.name)) return res.status(error.statusCode).json({ error: error.message });
+  console.error('[platform-privacy] field-cipher', error?.message || error);
+  return res.status(500).json({ error: 'Não foi possível concluir. Tente de novo.' });
+}
+
+router.get('/field-cipher', async (_req, res) => {
+  try {
+    res.json({ success: true, ...(await getFieldCipherStatus()) });
+  } catch (error) {
+    cipherError(res, error);
+  }
+});
+
+router.put('/field-cipher', ADMIN, async (req, res) => {
+  try {
+    const body = z.object({ write: z.boolean().optional(), convert: z.boolean().optional() }).strict().parse(req.body);
+    const status = await setFieldCipherOptions(body);
+    audit(req, 'platform_field_cipher_updated', body);
+    res.json({ success: true, ...status });
+  } catch (error) {
+    cipherError(res, error);
+  }
+});
+
+router.post('/field-cipher/verify', ADMIN, async (_req, res) => {
+  try {
+    res.json({ success: true, ...(await verifySealed()) });
+  } catch (error) {
+    cipherError(res, error);
+  }
+});
+
+/** A volta para texto comum pode demorar: responde logo e a tela acompanha pelo GET */
+router.post('/field-cipher/undo', ADMIN, async (req, res) => {
+  try {
+    const run = openAllFieldCiphers();
+    run.catch((error) => console.error('[platform-privacy] volta da cifra:', error?.message || error));
+    await Promise.race([run, new Promise((resolve) => setTimeout(resolve, 3000))]);
+    audit(req, 'platform_field_cipher_undo', {});
+    res.json({ success: true, ...(await getFieldCipherStatus()) });
+  } catch (error) {
+    cipherError(res, error);
   }
 });
 

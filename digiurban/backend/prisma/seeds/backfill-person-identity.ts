@@ -10,7 +10,6 @@ async function main() {
       name: true,
       email: true,
       telefone: true,
-      rg: true,
       dataNascimento: true,
       isActive: true,
     },
@@ -25,7 +24,6 @@ async function main() {
         name: user.name,
         email: user.email,
         phone: user.telefone,
-        rg: user.rg,
         birthDate: user.dataNascimento,
         isActive: user.isActive,
       });
@@ -40,7 +38,6 @@ async function main() {
       name: true,
       email: true,
       phone: true,
-      rg: true,
       birthDate: true,
       isActive: true,
     },
@@ -55,7 +52,6 @@ async function main() {
         name: citizen.name,
         email: citizen.email,
         phone: citizen.phone,
-        rg: citizen.rg,
         birthDate: citizen.birthDate,
         isActive: citizen.isActive,
       });

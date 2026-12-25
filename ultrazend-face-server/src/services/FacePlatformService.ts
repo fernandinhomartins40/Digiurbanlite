@@ -1058,7 +1058,7 @@ export class FacePlatformService {
   private async ensureIdentityForCitizen(tenantId: string, citizenId: string) {
     const citizen = await prisma.citizen.findFirst({
       where: { id: citizenId, tenantId },
-      select: { id: true, cpf: true, name: true, email: true, phone: true, rg: true, birthDate: true, isActive: true, personId: true },
+      select: { id: true, cpf: true, name: true, email: true, phone: true, birthDate: true, isActive: true, personId: true },
     });
     if (!citizen) throw faceError('Cidadão não encontrado neste município', 404);
 
@@ -1079,7 +1079,6 @@ export class FacePlatformService {
         name: citizen.name,
         email: citizen.email,
         phone: citizen.phone,
-        rg: citizen.rg,
         birthDate: citizen.birthDate,
         isActive: citizen.isActive,
       });

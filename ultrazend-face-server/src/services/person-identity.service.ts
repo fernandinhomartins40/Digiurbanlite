@@ -9,7 +9,6 @@ interface PersonIdentityInput {
   name?: string | null;
   email?: string | null;
   phone?: string | null;
-  rg?: string | null;
   birthDate?: Date | null;
   isActive?: boolean | null;
 }
@@ -46,7 +45,6 @@ function buildPersonPayload(input: PersonIdentityInput) {
     name: normalizeNullableString(input.name) || 'Pessoa sem nome',
     email: normalizeEmail(input.email),
     phone: normalizeNullableString(input.phone),
-    rg: normalizeNullableString(input.rg),
     birthDate: input.birthDate ?? null,
     isActive: input.isActive ?? true,
   };
@@ -60,7 +58,6 @@ function mergePersonPayload(existing: NonNullable<PersonRecord>, input: PersonId
     name: payload.name || existing.name,
     email: payload.email ?? existing.email ?? null,
     phone: payload.phone ?? existing.phone ?? null,
-    rg: payload.rg ?? existing.rg ?? null,
     birthDate: payload.birthDate ?? existing.birthDate ?? null,
     isActive: input.isActive ?? existing.isActive,
   };

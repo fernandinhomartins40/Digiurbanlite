@@ -17,8 +17,10 @@ import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
+import { runAsPlatform } from '../lib/tenant-context';
 import { BCRYPT_ROUNDS } from '../config/security';
 import { exportCards } from './citizen-cards/citizen-cards.service';
+import { unreadableFields } from './citizen-field-crypto/fields';
 import facePlatformClientService from './face-platform-client.service';
 import { cancelProtocolByCitizen } from './protocol-status-wrapper.service';
 
@@ -64,10 +66,13 @@ export async function exportCitizenData(citizenId: string) {
 
   const { password: _password, failedLoginAttempts: _attempts, lockedUntil: _locked, ...profile } = citizen;
 
+  // guardado, mas ilegível agora: a cópia diz isso em vez de esconder o campo
+  const unreadable = Object.fromEntries(unreadableFields(citizen).map((field) => [field, 'Guardado, mas não foi possível abrir agora. Fale com a prefeitura.']));
+
   return {
     geradoEm: new Date().toISOString(),
     explicacao: 'Cópia dos seus dados guardados no Portal do Cidadão (LGPD, art. 18). As fotos dos documentos podem ser baixadas em "Meus documentos".',
-    cadastro: profile,
+    cadastro: { ...profile, ...unreadable },
     pedidos: protocols.map((protocol) => ({
       numero: protocol.number,
       servico: protocol.service?.name || null,
@@ -101,6 +106,7 @@ export async function countOpenProtocols(citizenId: string): Promise<number> {
 }
 
 export const ACCOUNT_DELETED_REASON = 'Conta excluída pelo cidadão';
+const ACCOUNT_DELETED_NOTE = 'Conta excluída a pedido do titular';
 export const ACCOUNT_DELETED_MARK = '[mensagem apagada: conta excluída]';
 
 /** Dependentes cadastrados por esta pessoa que não têm acesso próprio (sem e-mail): são excluídos junto */
@@ -141,6 +147,25 @@ function removeFile(filePath: string | null | undefined) {
 }
 
 /**
+ * Cadastro único (Person) que só esta conta usa. Olha todos os municípios: a
+ * mesma pessoa pode ter cadastro em outro, ou ser servidora. Conta já excluída
+ * pelo titular não conta como uso.
+ */
+async function personOnlyUsedBy(citizenId: string): Promise<string | null> {
+  return runAsPlatform(async () => {
+    const citizen = await prisma.citizen.findUnique({ where: { id: citizenId }, select: { personId: true } });
+    if (!citizen?.personId) return null;
+    const person = await prisma.person.findUnique({
+      where: { id: citizen.personId },
+      select: { user: { select: { id: true } }, citizens: { select: { id: true, isActive: true, verificationNotes: true } } },
+    });
+    if (!person || person.user) return null;
+    const inUse = person.citizens.some((other) => other.id !== citizenId && (other.isActive || !other.verificationNotes?.startsWith(ACCOUNT_DELETED_NOTE)));
+    return inUse ? null : citizen.personId;
+  });
+}
+
+/**
  * Exclui a conta a pedido do titular. Quem chama já conferiu a senha e
  * cancelou os pedidos em andamento (cancelOpenProtocols).
  */
@@ -166,6 +191,8 @@ export async function deleteCitizenAccount(citizenId: string, context: { ip?: st
       { participant2Id: citizenId, participant2Type: 'CITIZEN' },
     ],
   };
+
+  const ownPersonId = await personOnlyUsedBy(citizenId);
 
   // 3. banco: apaga o que é pessoal e deixa só o necessário para os pedidos já feitos
   await prisma.$transaction(async (tx) => {
@@ -216,9 +243,10 @@ export async function deleteCitizenAccount(citizenId: string, context: { ip?: st
         password: await bcrypt.hash(randomBytes(24).toString('base64url'), BCRYPT_ROUNDS),
         isActive: false,
         verificationStatus: 'PENDING',
-        verificationNotes: `Conta excluída a pedido do titular em ${new Date().toLocaleDateString('pt-BR')}.`,
+        verificationNotes: `${ACCOUNT_DELETED_NOTE} em ${new Date().toLocaleDateString('pt-BR')}.`,
       },
     });
+    if (ownPersonId) await tx.person.update({ where: { id: ownPersonId }, data: { rg: null } });
     await tx.auditLog.create({
       data: {
         citizenId,

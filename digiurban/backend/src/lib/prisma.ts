@@ -109,10 +109,14 @@ const auditLogFallbackExtension = Prisma.defineExtension({
 // filtra leituras/mutações de models escopados (detectados via DMMF) a partir
 // do contexto ALS. Ver src/lib/prisma-tenant-extension.ts.
 import { tenantExtension } from './prisma-tenant-extension';
+// Cifra de RG, nome da mãe e renda. ⚠️ Tem de vir ANTES da tenantExtension: ela
+// troca findUnique por findFirst no cliente da camada anterior.
+import { citizenFieldCipherExtension } from '../services/citizen-field-crypto/extension';
 
 const prismaExtended = prismaBase
   .$extends(cascadeDeleteExtension)
   .$extends(auditLogFallbackExtension)
+  .$extends(citizenFieldCipherExtension)
   .$extends(tenantExtension) as unknown as PrismaClient;
 
 // Prevent multiple instances of Prisma Client in development

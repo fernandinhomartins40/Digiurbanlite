@@ -360,12 +360,12 @@ Os agentes desta onda abrem a tela no navegador, com dados fictícios, em 360 px
 - **Plano:** seções 2 (P8) e 12.
 - **Arquivos:** `backend/src/services/citizen-field-crypto/**`, `backend/src/jobs/citizen-field-crypto.job.ts`, testes próprios e os pontos de leitura e gravação levantados no D2.1, **depois da aprovação do orquestrador**.
 
-- [ ] **D2.1** Primeiro, só levantar: todo lugar que lê, grava, busca, ordena ou exporta `rg`, `motherName` e `familyIncome` em `Citizen` e `Person`, incluindo o messages-server e SQL direto. Entregar a lista e **parar**.
-- [ ] **D2.2** Com a lista aprovada, passar a leitura a aceitar os dois formatos: texto comum e cifrado.
-- [ ] **D2.3** Cifrar o que for gravado dali em diante, atrás de uma opção **desligada**.
-- [ ] **D2.4** Rotina para cifrar os registros antigos, em lotes, que pode parar e continuar. Também desligada.
-- [ ] **D2.5** Escrever em `docs/` o passo a passo: cópia do banco e da chave, ligar a leitura, ligar a gravação, converter, conferir e voltar atrás.
-- [ ] **D2.6** Escrever, sem implementar, o estudo do CPF com índice cego: login, busca, unicidade e integrações.
+- [x] **D2.1** Primeiro, só levantar: todo lugar que lê, grava, busca, ordena ou exporta `rg`, `motherName` e `familyIncome` em `Citizen` e `Person`, incluindo o messages-server e SQL direto. Entregar a lista e **parar**.
+- [x] **D2.2** Com a lista aprovada, passar a leitura a aceitar os dois formatos: texto comum e cifrado.
+- [x] **D2.3** Cifrar o que for gravado dali em diante, atrás de uma opção **desligada**.
+- [x] **D2.4** Rotina para cifrar os registros antigos, em lotes, que pode parar e continuar. Também desligada.
+- [x] **D2.5** Escrever em `docs/` o passo a passo: cópia do banco e da chave, ligar a leitura, ligar a gravação, converter, conferir e voltar atrás.
+- [x] **D2.6** Escrever, sem implementar, o estudo do CPF com índice cego: login, busca, unicidade e integrações.
 
 **Pronto quando:** tudo está testado e desligado. **Quem liga é o dono**, seguindo o passo a passo. Volta de versão depois de ligar exige versão que já leia os dois formatos: escrever isso com destaque.
 

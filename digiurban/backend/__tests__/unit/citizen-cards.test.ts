@@ -11,6 +11,7 @@ const db = {
   audits: [] as any[],
   services: [] as any[],
   protocols: [] as any[],
+  sealedFields: false,
 };
 
 /** Só o que o serviço usa: igualdade e { in } */
@@ -66,6 +67,8 @@ jest.mock('../../src/lib/prisma', () => ({
       findFirst: async ({ where: { AND, ...where } }: any) =>
         db.audits.find((row) => matches(row, where) && AND.every((item: any) => row.details[item.details.path[0]] === item.details.equals)) || null,
     },
+    // campos do cadastro já cifrados com a mesma chave (services/citizen-field-crypto)
+    $queryRaw: async () => [{ found: db.sealedFields }],
     $transaction: async (fn: any) => fn({ citizenDataCard, $executeRaw: (...args: any[]) => executeRaw(...args) }),
   },
 }));
@@ -150,6 +153,14 @@ describe('chave', () => {
     await expect(freshProcess().sealField('um', ['x'])).rejects.toMatchObject({ name: 'CardKeyError' });
     expect(db.secrets.size).toBe(0);
     expect(CardKeyError).toBeDefined();
+  });
+
+  it('chave sumida com campos do cadastro cifrados, sem ficha nenhuma: erro, sem criar outra', async () => {
+    db.secrets.clear();
+    db.sealedFields = true;
+    await expect(freshProcess().sealField('um', ['x'])).rejects.toMatchObject({ name: 'CardKeyError' });
+    db.sealedFields = false;
+    expect(db.secrets.size).toBe(0);
   });
 });
 

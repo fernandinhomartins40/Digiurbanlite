@@ -446,6 +446,7 @@ try { require('./jobs/sla-monitor.job').initSlaMonitorJob(); } catch (e) { logge
 try { require('./jobs/revertExpiredDelegations.job').initRevertExpiredDelegationsJob(); } catch (e) { logger.error('Failed to start delegation revert job', { error: e }); }
 // Prazo de guarda das conversas (LGPD) — só age se ativado em Super-admin › Privacidade
 try { require('./jobs/privacy-retention.job').initPrivacyRetentionJob(); } catch (e) { logger.error('Failed to start privacy retention job', { error: e }); }
+try { require('./jobs/citizen-field-crypto.job').initCitizenFieldCryptoJob(); } catch (e) { logger.error('Failed to start citizen field crypto job', { error: e }); }
 try { require('./jobs/doc-reading.job').initDocReadingJob(); } catch (e) { logger.error('Failed to start document reading job', { error: e }); }
 try { require('./jobs/readiness.job').initReadinessJob(); } catch (e) { logger.error('Failed to start readiness job', { error: e }); }
 try { require('./jobs/org-chart-startup.job').initOrgChartStartupSync(); } catch (e) { logger.error('Failed to start org chart sync', { error: e }); }

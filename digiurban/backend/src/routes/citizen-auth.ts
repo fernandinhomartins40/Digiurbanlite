@@ -24,6 +24,7 @@ async function contactEmailFor(tenantId: string | null) {
   return tenant?.replyTo || platform.settings.teamEmail || 'suporte@digiurban.com.br';
 }
 import { syncCitizenPersonIdentity } from '../services/person-identity.service';
+import { unreadableFields } from '../services/citizen-field-crypto/fields';
 import { sendTemplatedMail } from '../services/mail/templated';
 import { countOpenProtocols, cancelOpenProtocols, deleteCitizenAccount, exportCitizenData, ownedDependentIds } from '../services/citizen-privacy.service';
 import { citizenTagsAndSuggestions } from '../services/citizen-tags.service';
@@ -1060,6 +1061,8 @@ router.put('/profile', asyncHandler(async (req: Request, res: Response) => {
     if (data.maritalStatus !== undefined) updateData.maritalStatus = data.maritalStatus || null;
     if (data.occupation !== undefined) updateData.occupation = data.occupation || null;
     if (data.familyIncome !== undefined) updateData.familyIncome = data.familyIncome || null;
+    // Guardado mas ilegível agora (cifra): a tela mostrou vazio; não apagar o que está lá
+    for (const field of unreadableFields(citizen)) if (!updateData[field]) delete updateData[field];
 
     console.log('✅ Dados preparados para Prisma:', sanitizeForLog(updateData));
 

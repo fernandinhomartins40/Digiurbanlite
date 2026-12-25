@@ -1,9 +1,10 @@
 /**
- * Cifra das fichas do cidadão (e, no futuro, de outros campos: ver sealField).
+ * Cifra das fichas do cidadão e de campos do cadastro (citizen-field-crypto).
  *
  *  - AES-256-GCM com chave própria, criada sozinha no primeiro uso e guardada
  *    cifrada em platform_secrets (mesmo padrão de signing/keystore.service).
- *    ⚠️ Perder essa chave (ou o JWT_SECRET, que a protege) = perder as fichas.
+ *    ⚠️ Perder essa chave (ou o JWT_SECRET, que a protege) = perder as fichas
+ *    e os campos cifrados do cadastro.
  *  - O conteúdo fica preso ao dono pelos dados autenticados (AAD): a linha
  *    copiada para outro cidadão, município ou ficha não abre.
  *  - Chave guardada que não abre = erro. NUNCA se cria outra por cima.
@@ -51,13 +52,24 @@ async function readKey(): Promise<Buffer | null> {
   return key;
 }
 
+/** Fichas ou campos do cadastro (services/citizen-field-crypto) já cifrados com esta chave */
+async function hasSealedContent(): Promise<boolean> {
+  return runAsPlatform(async () => {
+    if ((await prisma.citizenDataCard.count()) > 0) return true;
+    const pattern = `${PREFIX}%`;
+    const [row] = await prisma.$queryRaw<Array<{ found: boolean }>>`
+      SELECT EXISTS (SELECT 1 FROM citizens WHERE rg LIKE ${pattern} OR "motherName" LIKE ${pattern} OR "familyIncome" LIKE ${pattern})
+          OR EXISTS (SELECT 1 FROM people WHERE rg LIKE ${pattern}) AS found`;
+    return Boolean(row?.found);
+  });
+}
+
 async function createKey(): Promise<Buffer> {
-  // ficha guardada sem chave = a chave foi perdida; criar outra esconderia o problema
-  const cards = await runAsPlatform(async () => prisma.citizenDataCard.count());
-  if (cards > 0) {
+  // conteúdo cifrado sem chave = a chave foi perdida; criar outra esconderia o problema
+  if (await hasSealedContent()) {
     const late = await readKey(); // outro processo pode ter criado a chave e a 1ª ficha agora mesmo
     if (late) return late;
-    throw new CardKeyError('Há fichas guardadas, mas a chave delas sumiu. Restaure a cópia de segurança; nenhuma chave nova foi criada.');
+    throw new CardKeyError('Há dados cifrados guardados, mas a chave deles sumiu. Restaure a cópia de segurança; nenhuma chave nova foi criada.');
   }
 
   const key = crypto.randomBytes(32);

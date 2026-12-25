@@ -6,15 +6,18 @@
 const findMany = jest.fn();
 const cancel = jest.fn();
 const familyFindMany = jest.fn();
+const personFindUnique = jest.fn().mockResolvedValue(null);
 const tx: Record<string, Record<string, jest.Mock>> = {};
 const model = () => ({ updateMany: jest.fn().mockResolvedValue({}), deleteMany: jest.fn().mockResolvedValue({}), update: jest.fn().mockResolvedValue({}), create: jest.fn().mockResolvedValue({}) });
-for (const name of ['message', 'conversation', 'flowExecution', 'botConversation', 'proactiveNotification', 'documentReading', 'citizenDocument', 'familyComposition', 'familyInvite', 'citizenCategoryAssignment', 'pushSubscription', 'nativePushDevice', 'notificationPreference', 'notification', 'passwordResetToken', 'citizen', 'auditLog', 'citizenDataCard', 'aiEgressReceipt', 'protocolReadiness']) tx[name] = model();
+for (const name of ['message', 'conversation', 'flowExecution', 'botConversation', 'proactiveNotification', 'documentReading', 'citizenDocument', 'familyComposition', 'familyInvite', 'citizenCategoryAssignment', 'pushSubscription', 'nativePushDevice', 'notificationPreference', 'notification', 'passwordResetToken', 'citizen', 'auditLog', 'citizenDataCard', 'aiEgressReceipt', 'protocolReadiness', 'person']) tx[name] = model();
 
 jest.mock('../../src/lib/prisma', () => ({
   prisma: {
     protocolSimplified: { findMany: (...args: any[]) => findMany(...args) },
     familyComposition: { findMany: (...args: any[]) => familyFindMany(...args) },
     citizenDocument: { findMany: async () => [] },
+    citizen: { findUnique: async () => ({ personId: 'pessoa' }) },
+    person: { findUnique: (...args: any[]) => personFindUnique(...args) },
     $transaction: async (fn: any) => fn(tx),
   },
 }));
@@ -39,6 +42,24 @@ describe('exclusão da conta: o que a política promete apagar', () => {
     ]);
     expect(tx.botConversation.deleteMany).toHaveBeenCalledWith({ where: { citizenId: 'c1' } });
     expect(tx.proactiveNotification.deleteMany).toHaveBeenCalledWith({ where: { citizenId: 'c1' } });
+  });
+
+  it('RG do cadastro único: some só quando nenhum outro cadastro ou servidor usa', async () => {
+    const self = { id: 'c1', isActive: true, verificationNotes: null };
+    const cases: Array<[any, boolean]> = [
+      [{ user: null, citizens: [self] }, true],
+      [{ user: null, citizens: [self, { id: 'c2', isActive: false, verificationNotes: 'Conta excluída a pedido do titular em 01/01/2026.' }] }, true],
+      [{ user: null, citizens: [self, { id: 'c2', isActive: true, verificationNotes: null }] }, false],
+      [{ user: null, citizens: [self, { id: 'c2', isActive: false, verificationNotes: null }] }, false],
+      [{ user: { id: 'u1' }, citizens: [self] }, false],
+    ];
+    for (const [person, erased] of cases) {
+      tx.person.update.mockClear();
+      personFindUnique.mockResolvedValueOnce(person);
+      await deleteCitizenAccount('c1', {});
+      if (erased) expect(tx.person.update).toHaveBeenCalledWith({ where: { id: 'pessoa' }, data: { rg: null } });
+      else expect(tx.person.update).not.toHaveBeenCalled();
+    }
   });
 
   it('dependentes que saem junto: só os cadastrados pela pessoa e sem acesso próprio', async () => {
