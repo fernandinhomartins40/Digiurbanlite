@@ -8,7 +8,7 @@ const cancel = jest.fn();
 const familyFindMany = jest.fn();
 const tx: Record<string, Record<string, jest.Mock>> = {};
 const model = () => ({ updateMany: jest.fn().mockResolvedValue({}), deleteMany: jest.fn().mockResolvedValue({}), update: jest.fn().mockResolvedValue({}), create: jest.fn().mockResolvedValue({}) });
-for (const name of ['message', 'conversation', 'flowExecution', 'botConversation', 'proactiveNotification', 'documentReading', 'citizenDocument', 'familyComposition', 'familyInvite', 'citizenCategoryAssignment', 'pushSubscription', 'nativePushDevice', 'notificationPreference', 'notification', 'passwordResetToken', 'citizen', 'auditLog']) tx[name] = model();
+for (const name of ['message', 'conversation', 'flowExecution', 'botConversation', 'proactiveNotification', 'documentReading', 'citizenDocument', 'familyComposition', 'familyInvite', 'citizenCategoryAssignment', 'pushSubscription', 'nativePushDevice', 'notificationPreference', 'notification', 'passwordResetToken', 'citizen', 'auditLog', 'citizenDataCard', 'aiEgressReceipt']) tx[name] = model();
 
 jest.mock('../../src/lib/prisma', () => ({
   prisma: {

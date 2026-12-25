@@ -395,6 +395,8 @@ loadRoute('/api/citizen/documents', './routes/citizen-documents');
 loadRoute('/api/citizen/personal-documents', './routes/citizen-personal-documents');
 loadRoute('/api/citizen/notifications', './routes/citizen-notifications');
 loadRoute('/api/citizen/location', './routes/citizen-location.routes');
+loadRoute('/api/citizen/data-cards', './routes/citizen-data-cards.routes');
+loadRoute('/api', './routes/assist-document.routes'); // /citizen/assist e /admin/assist (acesso conferido em cada rota)
 
 // Sistema unificado de abas
 loadRoute('/api/admin/secretarias', './routes/tab-modules');

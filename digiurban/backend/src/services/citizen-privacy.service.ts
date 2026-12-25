@@ -6,7 +6,7 @@
  * Na exclusão ficam só o nome, o CPF e os pedidos já feitos — a prefeitura
  * precisa guardar o registro do atendimento (LGPD art. 16, I: obrigação
  * legal). Todo o resto é apagado: contato, endereço, nascimento, documentos
- * pessoais, biometria, família, conversas que não viraram pedido, avisos,
+ * pessoais, fichas de imóvel/veículo/negócio, biometria, família, conversas que não viraram pedido, avisos,
  * celulares com o app e o acesso ao portal. Dependentes sem conta própria
  * cadastrados pela pessoa saem junto (ownedDependentIds).
  */
@@ -18,6 +18,7 @@ import { randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { BCRYPT_ROUNDS } from '../config/security';
+import { exportCards } from './citizen-cards/citizen-cards.service';
 import facePlatformClientService from './face-platform-client.service';
 import { cancelProtocolByCitizen } from './protocol-status-wrapper.service';
 
@@ -32,7 +33,7 @@ export async function exportCitizenData(citizenId: string) {
   const citizen = await prisma.citizen.findUnique({ where: { id: citizenId } });
   if (!citizen) return null;
 
-  const [protocols, documents, familyAsHead, familyAsMember, tags, face, preferences, devices] = await Promise.all([
+  const [protocols, documents, familyAsHead, familyAsMember, tags, face, preferences, devices, cards] = await Promise.all([
     prisma.protocolSimplified.findMany({
       where: { citizenId },
       orderBy: { createdAt: 'desc' },
@@ -58,6 +59,7 @@ export async function exportCitizenData(citizenId: string) {
     prisma.faceRecognitionIdentity.findFirst({ where: { citizenId }, select: { status: true, createdAt: true } }),
     prisma.notificationPreference.findFirst({ where: { citizenId } }).catch(() => null),
     prisma.nativePushDevice.findMany({ where: { citizenId }, select: { platform: true, createdAt: true, lastUsed: true } }),
+    exportCards(citizenId),
   ]);
 
   const { password: _password, failedLoginAttempts: _attempts, lockedUntil: _locked, ...profile } = citizen;
@@ -86,6 +88,7 @@ export async function exportCitizenData(citizenId: string) {
       pessoasQueAdicionei: familyAsHead.map((link) => ({ nome: link.member.name, parentesco: link.relationship, dependente: link.isDependent, situacao: link.status })),
       familiasDeQueFacoParte: familyAsMember.map((link) => ({ responsavel: link.head.name, parentesco: link.relationship, situacao: link.status })),
     },
+    fichas: cards,
     etiquetas: tags.map((tag) => ({ nome: tag.category.name, desde: tag.assignedAt })),
     biometriaFacial: face ? { cadastrada: true, situacao: face.status, desde: face.createdAt } : { cadastrada: false },
     preferenciasDeAviso: preferences,
@@ -183,6 +186,9 @@ export async function deleteCitizenAccount(citizenId: string, context: { ip?: st
     await tx.nativePushDevice.deleteMany({ where: { citizenId } });
     await tx.notificationPreference.deleteMany({ where: { citizenId } });
     await tx.notification.deleteMany({ where: { citizenId } });
+    await tx.citizenDataCard.deleteMany({ where: { citizenId } });
+    // o recibo fica (não tem conteúdo), sem apontar para a pessoa
+    await tx.aiEgressReceipt.updateMany({ where: { citizenId }, data: { citizenId: null } });
     await tx.passwordResetToken.deleteMany({ where: { citizenId } });
     await tx.citizen.update({
       where: { id: citizenId },
