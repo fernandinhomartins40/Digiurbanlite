@@ -4,7 +4,7 @@
  * Formato da resposta documentado em routes/workbench.routes.ts.
  */
 
-import { CentralCalendarEventStatus } from '@prisma/client';
+import { CentralCalendarEventStatus, Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { safeError } from '../../utils/logger';
 import { buildProtocolScopeWhere, buildQueueViewConditions } from '../protocol-access.service';
@@ -66,9 +66,28 @@ async function safe<T>(name: string, fn: () => Promise<T>, fallback: T): Promise
 
 // ---------------------------------------------------------------- pedidos
 
+const protocolScope = (user: WorkbenchUser) =>
+  buildProtocolScopeWhere({ id: user.id, role: user.role, departmentId: user.departmentId, departmentIds: user.departmentIds });
+
 async function protocolSource(user: WorkbenchUser, view: 'mine' | 'unassigned', tipo: WorkbenchType, now: Date): Promise<SourceResult> {
-  const scope = buildProtocolScopeWhere({ id: user.id, role: user.role, departmentId: user.departmentId, departmentIds: user.departmentIds });
-  const where = { AND: [...scope, ...buildQueueViewConditions(view, user.id, now)] };
+  return listProtocols({ AND: [...protocolScope(user), ...buildQueueViewConditions(view, user.id, now)] }, tipo, now);
+}
+
+/**
+ * "Prontos para decidir": os mesmos pedidos das duas filas acima (meus e sem
+ * responsável), só de serviço no modo READY e com o cartão em ordem. Volta à
+ * parte de `itens` e `contagem`, porque eles já estão contados lá.
+ */
+async function readySource(user: WorkbenchUser, now: Date): Promise<SourceResult> {
+  const queues = (['mine', 'unassigned'] as const).map((view) => ({ AND: buildQueueViewConditions(view, user.id, now) }));
+  return listProtocols(
+    { AND: [...protocolScope(user), { OR: queues }, { service: { is: { assistMode: 'READY' } } }, { readiness: { is: { status: 'READY' } } }] },
+    'pedido',
+    now
+  );
+}
+
+async function listProtocols(where: Prisma.ProtocolSimplifiedWhereInput, tipo: WorkbenchType, now: Date): Promise<SourceResult> {
   const [rows, total] = await Promise.all([
     prisma.protocolSimplified.findMany({
       where,
@@ -317,11 +336,13 @@ export interface WorkbenchResponse {
   itens: Array<WorkbenchItem & { urgencia: WorkbenchUrgency }>;
   contagem: Record<WorkbenchType, number>;
   apps: WorkbenchAppCount[];
+  /** pedidos já conferidos, para decidir; também aparecem em `itens` (não somar com `total`) */
+  prontosParaDecidir: { total: number; itens: Array<WorkbenchItem & { urgencia: WorkbenchUrgency }> };
   geradoEm: Date;
 }
 
 export async function getWorkbench(user: WorkbenchUser, tenant: any, now = new Date()): Promise<WorkbenchResponse> {
-  const [mine, unassigned, internal, citizens, conversations, handover, calendar, apps] = await Promise.all([
+  const [mine, unassigned, internal, citizens, conversations, handover, calendar, apps, ready] = await Promise.all([
     safe('pedidos', () => protocolSource(user, 'mine', 'pedido', now), EMPTY),
     safe('pedidos sem responsável', () => protocolSource(user, 'unassigned', 'pedido_sem_responsavel', now), EMPTY),
     safe('processo interno', () => internalProcessSources(user), { processes: EMPTY, signatures: EMPTY }),
@@ -330,6 +351,7 @@ export async function getWorkbench(user: WorkbenchUser, tenant: any, now = new D
     safe('atendimentos', () => handoverSource(), EMPTY),
     safe('agenda', () => calendarSource(user, now), EMPTY),
     safe('apps', () => appQueueCounts(user, tenant), [] as WorkbenchAppCount[]),
+    safe('prontos para decidir', () => readySource(user, now), EMPTY),
   ]);
 
   const sources = [mine, unassigned, internal.processes, internal.signatures, citizens, conversations, handover, calendar];
@@ -343,6 +365,7 @@ export async function getWorkbench(user: WorkbenchUser, tenant: any, now = new D
     itens: sortWorkbenchItems(sources.flatMap((source) => source.items), now),
     contagem,
     apps,
+    prontosParaDecidir: { total: ready.counts.pedido || 0, itens: sortWorkbenchItems(ready.items, now) },
     geradoEm: now,
   };
 }

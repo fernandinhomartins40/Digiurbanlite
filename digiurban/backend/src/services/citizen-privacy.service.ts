@@ -189,6 +189,8 @@ export async function deleteCitizenAccount(citizenId: string, context: { ip?: st
     await tx.citizenDataCard.deleteMany({ where: { citizenId } });
     // o recibo fica (não tem conteúdo), sem apontar para a pessoa
     await tx.aiEgressReceipt.updateMany({ where: { citizenId }, data: { citizenId: null } });
+    // o resumo e a resposta sugerida podem citar a pessoa; as conferências ficam
+    await tx.protocolReadiness.updateMany({ where: { protocol: { citizenId } }, data: { summary: null, suggestedReply: null } });
     await tx.passwordResetToken.deleteMany({ where: { citizenId } });
     await tx.citizen.update({
       where: { id: citizenId },

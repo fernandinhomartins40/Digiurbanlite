@@ -30,6 +30,7 @@
  *     }>,                              // já ordenados: atrasado → hoje → com prazo → sem prazo
  *     contagem: Record<tipo, number>,  // todos os tipos presentes (0 quando vazio)
  *     apps: Array<{ app: string, quantidade: number, link: string }>, // filas dos apps com pedidos (só > 0)
+ *     prontosParaDecidir: { total: number, itens: [...] }, // pedidos já em `itens`: não somar
  *     geradoEm: string                 // ISO
  *   }
  * }
