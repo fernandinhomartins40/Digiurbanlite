@@ -13,6 +13,7 @@
     "smoke:tenant": "ts-node --transpile-only scripts/smoke-tenant.ts",
     "smoke:tenant:isolation": "tsx scripts/smoke-multi-tenant.ts",
     "smoke:pendings": "tsx scripts/smoke-pendings.ts",
+    "smoke:pedido-pronto": "tsx scripts/smoke-pedido-pronto.ts",
     "smoke:apps": "tsx scripts/smoke-apps-portal.ts",
     "smoke:apps:antigos": "tsx scripts/smoke-apps-legados.ts",
     "smoke:apps:gerais": "tsx scripts/smoke-apps-gerais.ts",

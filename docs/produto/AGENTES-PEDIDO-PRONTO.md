@@ -374,12 +374,12 @@ Os agentes desta onda abrem a tela no navegador, com dados fictícios, em 360 px
 - **Plano:** seções 8, 9 e 14.
 - **Arquivos:** `backend/scripts/smoke-pedido-pronto.ts`, `backend/scripts/ai-quality-eval.ts`, `backend/__tests__/fixtures/ai-eval/**`.
 
-- [ ] **D3.1** Smoke com dois municípios fictícios e os três serviços: pedir, preparar, faltar documento, responder, decidir.
-- [ ] **D3.2** Repetir com IA desligada, sem créditos, sem consentimento, com resposta quebrada e com o leitor de documentos fora do ar.
-- [ ] **D3.3** Conferir que um município não alcança ficha, cartão ou recibo do outro.
-- [ ] **D3.4** Usar IA simulada que **grava o que recebeu** e falhar se houver qualquer valor pessoal do teste.
-- [ ] **D3.5** Avaliação de cerca de 30 tarefas fictícias, com e sem proteção, por modelo: qualidade, tokens e vazamento. Roda só com chave fornecida pelo dono, pede confirmação e mostra o custo estimado antes.
-- [ ] **D3.6** Pedir ao orquestrador o comando `smoke:pedido-pronto`.
+- [x] **D3.1** Smoke com dois municípios fictícios e os três serviços: pedir, preparar, faltar documento, responder, decidir.
+- [x] **D3.2** Repetir com IA desligada, sem créditos, sem consentimento, com resposta quebrada e com o leitor de documentos fora do ar.
+- [x] **D3.3** Conferir que um município não alcança ficha, cartão ou recibo do outro.
+- [x] **D3.4** Usar IA simulada que **grava o que recebeu** e falhar se houver qualquer valor pessoal do teste.
+- [x] **D3.5** Avaliação de cerca de 30 tarefas fictícias, com e sem proteção, por modelo: qualidade, tokens e vazamento. Roda só com chave fornecida pelo dono, pede confirmação e mostra o custo estimado antes.
+- [x] **D3.6** Pedir ao orquestrador o comando `smoke:pedido-pronto`.
 
 **Pronto quando:** o smoke passa em banco local descartável, ou o relatório diz que não foi rodado e por quê.
 
