@@ -106,10 +106,11 @@ function genericPatterns(value: string): RegExp[] {
   return [new RegExp(`(?<![a-z0-9])${phrase(tokens)}(?![a-z0-9])`, 'g')];
 }
 
-function emailPatterns(value: string): RegExp[] {
+/** `names`: "joana" de joana@... é o nome dela; quem esconde é a parte de nomes, inteira. */
+function emailPatterns(value: string, names: ReadonlySet<string>): RegExp[] {
   const list = [new RegExp(`(?<![a-z0-9])${escapeRegExp(value)}(?![a-z0-9])`, 'g')];
   const local = value.split('@')[0];
-  if (local.length >= 5 && !isVocabulary(local)) list.push(new RegExp(`(?<![a-z0-9])${escapeRegExp(local)}(?![a-z0-9])`, 'g'));
+  if (local.length >= 5 && !isVocabulary(local) && !names.has(local)) list.push(new RegExp(`(?<![a-z0-9])${escapeRegExp(local)}(?![a-z0-9])`, 'g'));
   return list;
 }
 
@@ -126,6 +127,7 @@ export function buildKnownMatcher(known: readonly KnownValue[]): KnownMatcher {
   const exact: Array<{ kind: EntityKind; re: RegExp }> = [];
   const people: string[][] = [];
   const seen = new Set<string>();
+  const names = new Set(known.filter((item) => PERSON_KINDS.has(item.kind)).flatMap((item) => splitWords(fold(sanitize(String(item.value ?? '')))).map((w) => w.fold)));
 
   for (const item of known) {
     if (item.value === null || item.value === undefined) continue;
@@ -138,7 +140,7 @@ export function buildKnownMatcher(known: readonly KnownValue[]): KnownMatcher {
     }
     const patterns =
       item.kind === 'ENDERECO' ? addressPatterns(value)
-        : item.kind === 'EMAIL' ? emailPatterns(value)
+        : item.kind === 'EMAIL' ? emailPatterns(value, names)
           : NUMERIC.has(item.kind) ? numericPatterns(item.kind, value)
             : genericPatterns(value);
     for (const re of patterns) exact.push({ kind: item.kind, re });

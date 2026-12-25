@@ -320,3 +320,8 @@ describe('disfarces fora do conjunto de medição', () => {
     expect(masked(text, 'Ana Reis')).toBe(text);
   });
 });
+
+it('e-mail com o primeiro nome não parte o nome em dois códigos', () => {
+  const known: KnownValue[] = [person('Joana Prates Lima'), { value: 'joana@exemplo.com', kind: 'EMAIL' }];
+  expect(text('Pedido de Joana Prates Lima, joana@exemplo.com', known).payload).toBe('Pedido de [PESSOA_1], [EMAIL_1]');
+});
