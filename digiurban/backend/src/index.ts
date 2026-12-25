@@ -234,6 +234,8 @@ loadRoute('/api/admin/activation', './routes/activation.routes');
 loadRoute('/api/admin/search', './routes/admin-search.routes');
 // Minha mesa (Início do servidor): tudo que espera pela pessoa, no escopo dela
 loadRoute('/api/admin/workbench', './routes/workbench.routes');
+loadRoute('/api/admin/readiness', './routes/readiness.routes'); // cartão "pronto para decidir"
+loadRoute('/api/assist-metrics', './routes/assist-metrics.routes');
 // Liga/desliga da página Prefeitura em números
 try { app.use('/api/admin/city-numbers', require('./routes/public-city-numbers.routes').adminCityNumbersRouter); } catch (error) { logger.error('Failed to load city-numbers admin routes', { error }); }
 
@@ -396,6 +398,8 @@ loadRoute('/api/citizen/personal-documents', './routes/citizen-personal-document
 loadRoute('/api/citizen/notifications', './routes/citizen-notifications');
 loadRoute('/api/citizen/location', './routes/citizen-location.routes');
 loadRoute('/api/citizen/data-cards', './routes/citizen-data-cards.routes');
+loadRoute('/api', './routes/assist-understand.routes');
+loadRoute('/api/admin/ai-receipts', './routes/admin-ai-receipts.routes'); // recibos do que foi enviado à IA
 loadRoute('/api', './routes/assist-document.routes'); // /citizen/assist e /admin/assist (acesso conferido em cada rota)
 
 // Sistema unificado de abas
@@ -436,6 +440,7 @@ try { require('./jobs/revertExpiredDelegations.job').initRevertExpiredDelegation
 // Prazo de guarda das conversas (LGPD) — só age se ativado em Super-admin › Privacidade
 try { require('./jobs/privacy-retention.job').initPrivacyRetentionJob(); } catch (e) { logger.error('Failed to start privacy retention job', { error: e }); }
 try { require('./jobs/doc-reading.job').initDocReadingJob(); } catch (e) { logger.error('Failed to start document reading job', { error: e }); }
+try { require('./jobs/readiness.job').initReadinessJob(); } catch (e) { logger.error('Failed to start readiness job', { error: e }); }
 try { require('./jobs/org-chart-startup.job').initOrgChartStartupSync(); } catch (e) { logger.error('Failed to start org chart sync', { error: e }); }
 try { require('./jobs/signing-keys-startup.job').initSigningKeysStartup(); } catch (e) { logger.error('Failed to start signing keys setup', { error: e }); }
 try { require('./jobs/protocol-geocoding.job').initProtocolGeocodingJob(); } catch (e) { logger.error('Failed to start protocol geocoding job', { error: e }); }
