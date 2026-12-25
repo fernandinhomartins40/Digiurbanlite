@@ -185,17 +185,17 @@ Copie no começo de cada briefing, seguido do bloco do agente:
 - **Plano:** seções 2 (P2 a P7), 3.4 a 3.7 e 8.1.
 - **Arquivos:** `backend/src/services/ai-gateway/**`, `backend/src/services/ai-receipts/**`, `backend/src/routes/admin-ai-receipts.routes.ts`, `backend/src/routes/admin-ai-assistant.routes.ts`, `backend/src/routes/platform-ai.routes.ts`, `backend/src/routes/internal.routes.ts` (só o trecho de IA), `backend/src/services/internal-process/internal-process-extras.service.ts`, `backend/src/services/privacy-retention.service.ts`, testes próprios.
 
-- [ ] **B1.1** Exigir `purpose` em `complete()` e `decide()`, também quando `decide()` cai para `complete()`. Aplicar `protect()` antes e a conferência depois. Código desconhecido: uma nova tentativa e, então, erro tratado.
-- [ ] **B1.2** Aceitar `known`, `fields`, `departmentCode`, `protocolId` e `citizenId` no contexto. Área bloqueada: não chamar.
-- [ ] **B1.3** Proteção sempre ligada: ignorar `redactPii` e recusar desligar pela API. Manter a coluna no banco.
-- [ ] **B1.4** Provedor hospedado na China fora das chamadas de município, até a decisão D1. Se não sobrar provedor, responder 503 como hoje. Confirmar no `catalog.ts` como a hospedagem é identificada.
-- [ ] **B1.5** Gravar recibo de sucesso, falha e bloqueio. Falha ao gravar o recibo **antes** do envio impede o envio; depois do retorno, atualizar o resultado.
-- [ ] **B1.6** Rotas internas: exigir `purpose` de uma lista curta e `X-Citizen-Id` nas chamadas do bot; sem ele, 403. Durante a troca de versão, aceitar o `task` antigo convertido em finalidade, com a mesma proteção.
-- [ ] **B1.7** Assistente dos servidores: filtrar mensagem, histórico e anexos; buscar nomes conhecidos só quando houver pedido identificado e acesso permitido.
-- [ ] **B1.8** Processo interno: passar como conhecidos o interessado, os servidores e as unidades citados; não resumir processo sigiloso nem de área bloqueada.
-- [ ] **B1.9** `GET /api/admin/ai-receipts`, só ADMIN do município, com filtro e página.
-- [ ] **B1.10** Incluir recibos na rotina de guarda (`aiReceiptDays`).
-- [ ] **B1.11** Teste que percorre `backend/src` e falha se `chatCompletion` ou `jevDecision` forem chamados fora do gateway (a conferência de chave em `providers.ts` é exceção, com texto fixo). Verificar também a chamada a `/chat/completions` em `frontend/lib/services/ai-platform.service.ts`: se estiver sem uso, relatar.
+- [x] **B1.1** Exigir `purpose` em `complete()` e `decide()`, também quando `decide()` cai para `complete()`. Aplicar `protect()` antes e a conferência depois. Código desconhecido: uma nova tentativa e, então, erro tratado.
+- [x] **B1.2** Aceitar `known`, `fields`, `departmentCode`, `protocolId` e `citizenId` no contexto. Área bloqueada: não chamar.
+- [x] **B1.3** Proteção sempre ligada: ignorar `redactPii` e recusar desligar pela API. Manter a coluna no banco.
+- [x] **B1.4** Provedor hospedado na China fora das chamadas de município, até a decisão D1. Se não sobrar provedor, responder 503 como hoje. Confirmar no `catalog.ts` como a hospedagem é identificada.
+- [x] **B1.5** Gravar recibo de sucesso, falha e bloqueio. Falha ao gravar o recibo **antes** do envio impede o envio; depois do retorno, atualizar o resultado.
+- [x] **B1.6** Rotas internas: exigir `purpose` de uma lista curta e `X-Citizen-Id` nas chamadas do bot; sem ele, 403. Durante a troca de versão, aceitar o `task` antigo convertido em finalidade, com a mesma proteção.
+- [x] **B1.7** Assistente dos servidores: filtrar mensagem, histórico e anexos; buscar nomes conhecidos só quando houver pedido identificado e acesso permitido.
+- [x] **B1.8** Processo interno: passar como conhecidos o interessado, os servidores e as unidades citados; não resumir processo sigiloso nem de área bloqueada.
+- [x] **B1.9** `GET /api/admin/ai-receipts`, só ADMIN do município, com filtro e página.
+- [x] **B1.10** Incluir recibos na rotina de guarda (`aiReceiptDays`).
+- [x] **B1.11** Teste que percorre `backend/src` e falha se `chatCompletion` ou `jevDecision` forem chamados fora do gateway (a conferência de chave em `providers.ts` é exceção, com texto fixo). Verificar também a chamada a `/chat/completions` em `frontend/lib/services/ai-platform.service.ts`: se estiver sem uso, relatar.
 
 **Pronto quando:** os problemas P2 a P7 estão resolvidos, com teste para cada um.
 
@@ -205,13 +205,13 @@ Copie no começo de cada briefing, seguido do bloco do agente:
 - **Plano:** seções 2 (P1), 3.2 e 3.6.
 - **Arquivos:** `ultrazend-messages-server/src/bot/ai/**` e os testes do bot.
 
-- [ ] **B2.1** `buildSessionContext`: trocar `campo=valor` por `campo: preenchido`. A descrição livre segue como texto a filtrar.
-- [ ] **B2.2** Enviar `purpose` e valores conhecidos (nome, familiares e endereço que o bot já tem) para o backend proteger.
-- [ ] **B2.3** Revisar cada chamada a `decide` e `complete` e remover o que a tarefa não usa.
-- [ ] **B2.4** Garantir que `X-Citizen-Id` vá em toda chamada.
-- [ ] **B2.5** Opções de lista que contenham dado pessoal (nome de dependente, por exemplo) viram opção numerada, resolvida localmente.
-- [ ] **B2.6** Serviço de área bloqueada: seguir por menus, sem IA.
-- [ ] **B2.7** Teste que captura o que seria enviado numa conversa completa e confirma que nenhum valor informado aparece.
+- [x] **B2.1** `buildSessionContext`: trocar `campo=valor` por `campo: preenchido`. A descrição livre segue como texto a filtrar.
+- [x] **B2.2** Enviar `purpose` e valores conhecidos (nome, familiares e endereço que o bot já tem) para o backend proteger.
+- [x] **B2.3** Revisar cada chamada a `decide` e `complete` e remover o que a tarefa não usa.
+- [x] **B2.4** Garantir que `X-Citizen-Id` vá em toda chamada.
+- [x] **B2.5** Opções de lista que contenham dado pessoal (nome de dependente, por exemplo) viram opção numerada, resolvida localmente.
+- [x] **B2.6** Serviço de área bloqueada: seguir por menus, sem IA.
+- [x] **B2.7** Teste que captura o que seria enviado numa conversa completa e confirma que nenhum valor informado aparece.
 
 **Pronto quando:** os testes atuais passam e o atendimento completo funciona com e sem IA.
 
@@ -221,12 +221,12 @@ Copie no começo de cada briefing, seguido do bloco do agente:
 - **Plano:** seção 4.
 - **Arquivos:** `frontend/app/cidadao/meus-dados/**`, `frontend/components/citizen/cards/**`, `frontend/app/cidadao/mais/**`, `frontend/app/cidadao/perfil/**` (só o atalho).
 
-- [ ] **B3.1** Página com Eu, Minha família, Meu imóvel, Meu veículo e Meu negócio. As duas primeiras levam às telas que já existem.
-- [ ] **B3.2** Criar, editar, confirmar e apagar ficha, usando `confirmDialog()`.
-- [ ] **B3.3** Mostrar de onde veio, quando foi confirmado e em quais pedidos foi usado.
-- [ ] **B3.4** Explicar em uma frase para que serve e como apagar.
-- [ ] **B3.5** Entregar os componentes `CardPicker` e `SaveCardPrompt` (desmarcado) para o C1 e o C3.
-- [ ] **B3.6** Funcionar em 360 px, no modo escuro e com leitor de tela.
+- [x] **B3.1** Página com Eu, Minha família, Meu imóvel, Meu veículo e Meu negócio. As duas primeiras levam às telas que já existem.
+- [x] **B3.2** Criar, editar, confirmar e apagar ficha, usando `confirmDialog()`.
+- [x] **B3.3** Mostrar de onde veio, quando foi confirmado e em quais pedidos foi usado.
+- [x] **B3.4** Explicar em uma frase para que serve e como apagar.
+- [x] **B3.5** Entregar os componentes `CardPicker` e `SaveCardPrompt` (desmarcado) para o C1 e o C3.
+- [x] **B3.6** Funcionar em 360 px, no modo escuro e com leitor de tela.
 
 **Pronto quando:** a pessoa entende e apaga uma ficha sem ajuda.
 
@@ -236,14 +236,14 @@ Copie no começo de cada briefing, seguido do bloco do agente:
 - **Plano:** seções 6, 7 e 8.4.
 - **Arquivos:** `backend/src/services/readiness/**` (menos `rules.ts`, `reply-templates.ts` e `types.ts`, só leitura), `backend/src/routes/readiness.routes.ts`, `backend/src/services/assist-metrics/**`, `backend/src/routes/assist-metrics.routes.ts`, `backend/src/jobs/readiness.job.ts`, `backend/src/services/workbench/**`, testes próprios.
 
-- [ ] **B4.1** Rotina de 2 minutos para pedidos abertos de serviços `ASSISTED` e `READY`, em todos os municípios, em lotes, sem execução dupla. Refazer só se `inputHash` mudou.
-- [ ] **B4.2** Regras primeiro e gravação do cartão. Depois, se permitido, resumo e resposta pela IA numa chamada só.
-- [ ] **B4.3** Conferir `aiConsent` do cidadão, área, créditos e modo antes de usar IA. Consentimento sem resposta conta como não.
-- [ ] **B4.4** IA falhou: manter o cartão das regras e usar o modelo de texto.
-- [ ] **B4.5** Rotas de ler, refazer e avaliar, com `assertProtocolAccess`. Refazer tem limite de frequência.
-- [ ] **B4.6** Mesa: grupo "Prontos para decidir" com o escopo que ela já usa, respeitando o limite por fonte.
-- [ ] **B4.7** Rota de medição: lista fechada de eventos e números, sem texto livre e sem identificar pessoa.
-- [ ] **B4.8** Função que diz se o serviço pode ir para `READY`, conforme a seção 6.3.
+- [x] **B4.1** Rotina de 2 minutos para pedidos abertos de serviços `ASSISTED` e `READY`, em todos os municípios, em lotes, sem execução dupla. Refazer só se `inputHash` mudou.
+- [x] **B4.2** Regras primeiro e gravação do cartão. Depois, se permitido, resumo e resposta pela IA numa chamada só.
+- [x] **B4.3** Conferir `aiConsent` do cidadão, área, créditos e modo antes de usar IA. Consentimento sem resposta conta como não.
+- [x] **B4.4** IA falhou: manter o cartão das regras e usar o modelo de texto.
+- [x] **B4.5** Rotas de ler, refazer e avaliar, com `assertProtocolAccess`. Refazer tem limite de frequência.
+- [x] **B4.6** Mesa: grupo "Prontos para decidir" com o escopo que ela já usa, respeitando o limite por fonte.
+- [x] **B4.7** Rota de medição: lista fechada de eventos e números, sem texto livre e sem identificar pessoa.
+- [x] **B4.8** Função que diz se o serviço pode ir para `READY`, conforme a seção 6.3.
 
 **Pronto quando:** nenhuma situação de pedido muda por causa da rotina e o cartão sai completo sem IA.
 
@@ -253,13 +253,13 @@ Copie no começo de cada briefing, seguido do bloco do agente:
 - **Plano:** seções 5.1 e 5.3.
 - **Arquivos:** `backend/src/services/assist/**` (menos `types.ts` e `document-suggestions.ts`, só leitura), `backend/src/routes/assist-understand.routes.ts`, testes próprios.
 
-- [ ] **B5.1** Achar o serviço primeiro com a busca tolerante. IA só com dúvida e autorização. Devolver até três opções.
-- [ ] **B5.2** Só considerar serviço ativo, que abre pedido e que o cidadão pode pedir.
-- [ ] **B5.3** Extrair campos: regras locais, depois IA nos que faltam, enviando apenas campos ainda vazios.
-- [ ] **B5.4** Juntar sugestões na ordem: ficha, documento, texto. Havendo conflito, devolver os dois para a pessoa escolher.
-- [ ] **B5.5** Conferir cada valor com o tipo, as opções e o formato do campo. Inválido é descartado.
-- [ ] **B5.6** Versão do balcão: exige sessão de servidor e cidadão identificado; vale o consentimento do cidadão, não o do servidor.
-- [ ] **B5.7** Limite de frequência e resposta útil sem IA.
+- [x] **B5.1** Achar o serviço primeiro com a busca tolerante. IA só com dúvida e autorização. Devolver até três opções.
+- [x] **B5.2** Só considerar serviço ativo, que abre pedido e que o cidadão pode pedir.
+- [x] **B5.3** Extrair campos: regras locais, depois IA nos que faltam, enviando apenas campos ainda vazios.
+- [x] **B5.4** Juntar sugestões na ordem: ficha, documento, texto. Havendo conflito, devolver os dois para a pessoa escolher.
+- [x] **B5.5** Conferir cada valor com o tipo, as opções e o formato do campo. Inválido é descartado.
+- [x] **B5.6** Versão do balcão: exige sessão de servidor e cidadão identificado; vale o consentimento do cidadão, não o do servidor.
+- [x] **B5.7** Limite de frequência e resposta útil sem IA.
 
 **Pronto quando:** "quero podar a árvore na frente da minha casa" acha a poda, sugere o endereço para confirmação e pede o motivo, com e sem IA.
 
