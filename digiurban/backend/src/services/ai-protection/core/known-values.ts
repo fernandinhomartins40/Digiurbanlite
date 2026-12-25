@@ -20,9 +20,15 @@ function allMatches(folded: string, re: RegExp, kind: EntityKind): Span[] {
   return spans;
 }
 
+/** Entre os algarismos de um documento cabe qualquer sinal, até quebra de linha. */
+const ANY_GAP = '[^a-z0-9\\uE000-\\uF8FF]{0,3}';
+
 /** Letras e números do valor, aceitando pontuação diferente ("529.982..." = "529982..."). */
 function looseCode(chars: string): RegExp {
-  const body = [...chars].map(escapeRegExp).join('[ .,\\-/()]{0,3}');
+  const long = chars.length >= 7;
+  const body = [...chars].map(escapeRegExp).join(long ? ANY_GAP : '[ .,\\-/()]{0,3}');
+  // número comprido some mesmo grudado em palavra ("cpf529982...")
+  if (long && /^\d+$/.test(chars)) return new RegExp(`(?<!\\d)\\(?${body}(?!\\d)`, 'g');
   return new RegExp(`(?<![a-z0-9])\\(?${body}(?![a-z0-9])`, 'g');
 }
 
@@ -41,9 +47,9 @@ function numericPatterns(kind: EntityKind, value: string): RegExp[] {
     let digits = chars.replace(/\D/g, '');
     if (digits.length >= 12 && digits.startsWith('55')) digits = digits.slice(2);
     if (digits.length >= 8) {
-      list.push(new RegExp(looseCode(digits).source.replace('(?<![a-z0-9])', '(?<![a-z0-9])(?:\\+?55[ .\\-]{0,3})?0?'), 'g'));
+      list.push(new RegExp(looseCode(digits).source.replace('(?<!\\d)', `(?<!\\d)(?:\\+?55${ANY_GAP})?0?`), 'g'));
       const local = digits.slice(-8);
-      list.push(new RegExp(`(?<![a-z0-9])(?:9[ .\\-]{0,2})?${[...local].join('[ .\\-]{0,3}')}(?![a-z0-9])`, 'g'));
+      list.push(new RegExp(`(?<!\\d)(?:9${ANY_GAP})?${[...local].join(ANY_GAP)}(?!\\d)`, 'g'));
     }
   }
   return list;
@@ -54,17 +60,21 @@ function addressPatterns(value: string): RegExp[] {
   const parts = value.split(/[,;\n]|\s-\s/).map((p) => p.trim()).filter(Boolean);
   const all = words(value);
   if (all.length > 1) list.push(new RegExp(`(?<![a-z0-9])${phrase(all)}(?![a-z0-9])`, 'g'));
+  // antes do resto: em "Rua X, 482" o número vem depois do nome
   let number = '';
   parts.forEach((part, index) => {
     const tokens = words(part);
+    const last = tokens[tokens.length - 1] ?? '';
+    if (/^\d{1,6}[a-z]?$/.test(last) && (tokens.length === 1 || index === 0)) number = number || last;
+  });
+  parts.forEach((part) => {
+    const tokens = words(part);
     if (!tokens.length) return;
-    const last = tokens[tokens.length - 1];
     const digits = part.replace(/\D/g, '');
     if (digits.length === 8 && tokens.every((t) => /^\d+$/.test(t) || t === 'cep')) {
       list.push(looseCode(digits));
       return;
     }
-    if (/^\d{1,6}[a-z]?$/.test(last) && (tokens.length === 1 || index === 0)) number = number || last;
     const type = STREETS.has(tokens[0]) || tokens[0] === 'r' || tokens[0] === 'tv' || tokens[0] === 'al';
     let core = type ? tokens.slice(1) : tokens;
     if (core.length > 1 && core[core.length - 1] === number) core = core.slice(0, -1);
@@ -276,6 +286,39 @@ function spelledNames(text: string, names: ReadonlySet<string>): Span[] {
   return spans;
 }
 
+const LEET: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '8': 'b', '9': 'g', '@': 'a', $: 's', '!': 'i' };
+
+/** "G3n1v4ld0": número no lugar de letra. */
+function leetNames(text: string, names: ReadonlySet<string>): Span[] {
+  const spans: Span[] = [];
+  for (const match of text.matchAll(/(?<![\p{L}\p{N}@$])(?=[^\s]{0,30}\p{L})(?=\p{L}{0,30}[0-9@$!])[\p{L}\p{N}@$!]{4,30}(?![\p{L}\p{N}@$])/gu)) {
+    const plain = fold(match[0]).replace(/!+$/, '').replace(/[0134578 9@$!]/g, (c) => LEET[c] ?? c);
+    if (names.has(plain) || names.has(plain.replace(/i/g, 'l')) || (match[0].includes('1') && names.has(fold(match[0]).replace(/1/g, 'l').replace(/[034578 9@$!]/g, (c) => LEET[c] ?? c)))) {
+      spans.push({ start: match.index as number, end: (match.index as number) + match[0].length, kind: 'PESSOA' });
+    }
+  }
+  return spans;
+}
+
+/** "Geni\nvaldo", "Ge ni val do": nome partido em pedaços. */
+function brokenNames(text: string, list: Word[], names: ReadonlySet<string>): Span[] {
+  const spans: Span[] = [];
+  for (let i = 0; i < list.length; i += 1) {
+    let joined = list[i].fold;
+    // "rosa na rua" não é "Rosana"
+    let odd = !isVocabulary(joined) && !STOPWORDS.has(joined);
+    for (let j = i + 1; j < list.length && j - i < 6; j += 1) {
+      const gap = text.slice(list[j - 1].end, list[j].start);
+      if (gap.length > 3 || /[\uE000-\uF8FF]/.test(gap)) break;
+      joined += list[j].fold;
+      if (joined.length > 30) break;
+      odd = odd || (!isVocabulary(list[j].fold) && !STOPWORDS.has(list[j].fold));
+      if (odd && joined.length >= 5 && names.has(joined)) spans.push({ start: list[i].start, end: list[j].end, kind: 'PESSOA' });
+    }
+  }
+  return spans;
+}
+
 type Match = 'sure' | 'weak' | null;
 
 function findPeople(text: string, people: string[][]): Span[] {
@@ -311,7 +354,7 @@ function findPeople(text: string, people: string[][]): Span[] {
 
   const list = splitWords(text);
   const mixed = isMixedCase(text, list);
-  const spans: Span[] = spelledNames(text, sure);
+  const spans: Span[] = [...spelledNames(text, sure), ...leetNames(text, sure), ...brokenNames(text, list, sure)];
   let i = 0;
   while (i < list.length) {
     const first = matchOf(list[i].fold);

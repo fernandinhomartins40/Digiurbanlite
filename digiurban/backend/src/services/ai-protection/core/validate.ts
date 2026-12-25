@@ -23,15 +23,24 @@ const ANSWER_CODE = new RegExp(
   'giu',
 );
 
-/** Uma passada só: valor devolvido nunca é lido de novo como código. */
+/** Endereço de internet e destino de link ou imagem em markdown. */
+const URLS = /\]\(\s*<[^>\n]*>|\]\([^)\n]*\)|(?:[a-z][a-z0-9+.-]{0,20}:)?\/\/[^\s<>"']*|\bwww\.[^\s<>"']*|\bdata:[^\s<>"']*/gi;
+
+/**
+ * Uma passada só: valor devolvido nunca é lido de novo como código.
+ * Dentro de endereço de internet o código não volta a ser dado: abrir o link
+ * (ou só mostrar a imagem) entregaria o valor a outro site.
+ */
 export function restoreCodes(text: string, values: ReadonlyMap<string, string>): string {
-  return text.replace(ANSWER_CODE, (_all, k1, n1, k2, n2, k3, n3) => {
+  const urls = [...text.matchAll(URLS)].map((m) => [m.index as number, (m.index as number) + m[0].length]);
+  return text.replace(ANSWER_CODE, (...args) => {
+    const [, k1, n1, k2, n2, k3, n3, at] = args;
     const kind = String(k1 ?? k2 ?? k3).toUpperCase();
     const value = values.get(`${kind}_${Number(n1 ?? n2 ?? n3)}`);
     if (value === undefined) {
       throw new ProtectionError('UNKNOWN_CODE', 'A resposta trouxe um código que não existe nesta chamada.');
     }
-    return value;
+    return urls.some(([start, end]) => at >= start && at < end) ? 'dado-protegido' : value;
   });
 }
 

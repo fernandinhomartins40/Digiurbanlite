@@ -11,14 +11,60 @@ const PRIVATE_FIRST = 0xe000;
 const PRIVATE_LAST = 0xf8ff;
 const PRIVATE_RE = /[\uE000-\uF8FF]/g;
 
+/** Letras de outros alfabetos iguais às nossas na tela. */
+const LOOKALIKES = new Map<string, string>(
+  ([
+    ['аɑα', 'a'], ['вβ', 'b'], ['сϲ', 'c'], ['ԁ', 'd'], ['еєε', 'e'], ['ɡ', 'g'], ['һ', 'h'], ['іιı', 'i'], ['ј', 'j'], ['кκ', 'k'], ['ӏ', 'l'], ['м', 'm'],
+    ['ոп', 'n'], ['оοσօ', 'o'], ['рρ', 'p'], ['ԛ', 'q'], ['г', 'r'], ['ѕ', 's'], ['тτ', 't'], ['υս', 'u'], ['νѵ', 'v'], ['ԝω', 'w'], ['хχ', 'x'], ['уγ', 'y'],
+    ['АΑ', 'A'], ['ВΒ', 'B'], ['СϹ', 'C'], ['ЕΕ', 'E'], ['НΗ', 'H'], ['ІΙ', 'I'], ['Ј', 'J'], ['КΚ', 'K'], ['МΜ', 'M'], ['Ν', 'N'], ['ОΟ', 'O'],
+    ['РΡ', 'P'], ['Ѕ', 'S'], ['ТΤ', 'T'], ['ХΧ', 'X'], ['УΥ', 'Y'], ['Ζ', 'Z'],
+  ] as Array<[string, string]>).flatMap(([from, to]) => [...from].map((char): [string, string] => [char, to])),
+);
+
+/** Números em círculo que o Unicode não liga ao algarismo comum: início, fim, primeiro valor. */
+const CIRCLED: Array<[number, number, number]> = [[0x2776, 0x277e, 1], [0x2780, 0x2788, 1], [0x278a, 0x2792, 1], [0x24f5, 0x24fd, 1], [0x24ff, 0x24ff, 0]];
+
+const plainCache = new Map<string, string>();
+
+/** "⁶", "٦", "⑥", "６" → "6"; "𝐆" → "G". O que não é letra nem número fica como está. */
+function plainChar(char: string): string {
+  const cached = plainCache.get(char);
+  if (cached !== undefined) return cached;
+  const out = findPlain(char);
+  if (plainCache.size < 5000) plainCache.set(char, out);
+  return out;
+}
+
+function findPlain(char: string): string {
+  if (/[ºª]/.test(char)) return char;
+  const look = LOOKALIKES.get(char);
+  if (look) return look;
+  const code = char.codePointAt(0) as number;
+  if (code >= 0xff01 && code <= 0xff5e) return String.fromCharCode(code - 0xfee0);
+  for (const [from, to, first] of CIRCLED) if (code >= from && code <= to) return String(first + code - from);
+  const plain = char.normalize('NFKC');
+  if (plain !== char && !plain.includes('\u2044')) {
+    const useful = plain.replace(/[^\p{L}\p{N}]/gu, '');
+    if (useful) return useful;
+  }
+  if (/^\p{Nd}$/u.test(char)) {
+    let back = 0;
+    while (back < 9 && /^\p{Nd}$/u.test(String.fromCodePoint(code - back - 1))) back += 1;
+    return String(back);
+  }
+  return char;
+}
+
 /** Tira o que não aparece na tela e serve para esconder ou imitar texto. */
 export function sanitize(value: string): string {
   return value
     .normalize('NFC')
-    .replace(/[\uE000-\uF8FF\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD\u0300-\u036F]/g, '')
+    .replace(/[\uE000-\uF8FF\u0300-\u036F\u20E3\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, '')
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
-    .replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+    // "m²" é medida, não número disfarçado
+    .replace(/(?<=[a-z])[²³](?![\p{L}\p{N}])|[^\u0000-\u00A0]/giu, (char, at: number, all: string) =>
+      (/[²³]/.test(char) && /[a-z]/i.test(all[at - 1] ?? '') && !/[\p{L}\p{N}]/u.test(all[at + 1] ?? '') ? char : plainChar(char)));
 }
 
 const foldCache = new Map<string, string>();

@@ -7,7 +7,7 @@ import { Masker, fold, sanitize } from './text';
 import { buildKnownMatcher, KnownMatcher } from './known-values';
 import { maskAddresses, maskDocuments } from './patterns';
 import { maskProbableNames } from './names';
-import { fieldWords, isAgeField, parseAmount, parseDay, toRange } from './ranges';
+import { blurAges, fieldWords, isAgeField, parseAmount, parseDay, toRange } from './ranges';
 import { ENTITY_KINDS, neutralizeCodes, restoreCodes, restoreCodesDeep } from './validate';
 import { isVocabulary } from './vocabulary';
 
@@ -36,7 +36,7 @@ const MAX_KNOWN = 500;
 const MAX_KNOWN_CHARS = 500;
 const RULES: readonly FieldRule[] = ['BLOCK', 'CODE', 'RANGE', 'ALLOW'];
 
-const QUASI_WORDS = /\b(?:idade|nascimento|nasc|bairro|profissao|ocupacao|escolaridade|sexo|genero|estado civil|naturalidade|nacionalidade)\b/;
+const QUASI_WORDS = /\b(?:idade|nascimento|nasc|bairro|profissao|ocupacao|escolaridade|sexo|genero|estado civil|naturalidade|nacionalidade|faixa etaria|quantos anos|distrito|localidade|comunidade|setor|povoado|vila|loteamento)\b/;
 
 export function createProtector(options: ProtectorOptions): (input: ProtectInput) => Protected {
   const now = options.now ?? (() => new Date());
@@ -129,6 +129,7 @@ function run(input: ProtectInput, purposes: ProtectorOptions['purposes'], now: D
 function filter(input: string, matcher: KnownMatcher, masker: Masker, loose: boolean): string {
   let text = matcher.maskExact(input, masker);
   text = maskDocuments(text, masker);
+  if (loose) text = blurAges(text);
   text = maskAddresses(text, masker);
   text = matcher.maskPeople(text, masker);
   return maskProbableNames(text, masker, loose);

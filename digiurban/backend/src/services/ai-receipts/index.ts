@@ -105,7 +105,7 @@ export async function listReceipts(tenantId: string, filter: ReceiptFilter) {
     ...(filter.outcome ? { outcome: filter.outcome } : {}),
     ...(filter.source ? { source: filter.source } : {}),
     ...(filter.departmentCode ? { departmentCode: filter.departmentCode } : {}),
-    ...(filter.protocolId ? { protocolId: filter.protocolId } : {}),
+    ...(filter.protocolId ? { protocolId: filter.protocolId, NOT: { outcome: 'BLOCKED' } } : {}),
     ...(filter.from || filter.to ? { createdAt: { ...(filter.from ? { gte: filter.from } : {}), ...(filter.to ? { lt: filter.to } : {}) } } : {}),
   };
   const [total, rows] = await Promise.all([
@@ -118,7 +118,8 @@ export async function listReceipts(tenantId: string, filter: ReceiptFilter) {
     }),
   ]);
   return {
-    receipts: rows.map(({ tenantId: _tenant, ...row }) => ({ ...row, purposeLabel: PURPOSE_LABEL[row.purpose as AiPurpose] ?? 'Finalidade não registrada' })),
+    // sem o cidadão; e envio barrado não diz de qual pedido era (contaria que o assunto é delicado)
+    receipts: rows.map(({ tenantId: _tenant, citizenId: _citizen, ...row }) => ({ ...row, protocolId: row.outcome === 'BLOCKED' ? null : row.protocolId, purposeLabel: PURPOSE_LABEL[row.purpose as AiPurpose] ?? 'Finalidade não registrada' })),
     total,
     page: filter.page,
     pageSize: filter.pageSize,

@@ -90,11 +90,19 @@ const assistantMarkdownComponents: Components = {
   h1: ({ children }) => <h1 className="mb-3 text-xl font-semibold tracking-tight text-slate-900">{children}</h1>,
   h2: ({ children }) => <h2 className="mb-3 text-lg font-semibold tracking-tight text-slate-900">{children}</h2>,
   h3: ({ children }) => <h3 className="mb-2 text-base font-semibold text-slate-900">{children}</h3>,
-  a: ({ children, href }) => (
-    <a href={href} target="_blank" rel="noreferrer" className="text-cyan-700 underline decoration-cyan-300 underline-offset-2 hover:text-cyan-800">
-      {children}
-    </a>
-  ),
+  // imagem e link escritos pela IA nunca são abertos: o endereço poderia levar dado para fora
+  img: ({ alt }) => <span>{alt || ''}</span>,
+  a: ({ children, href }) =>
+    /^\/(?![/\\])/.test(href || '') ? (
+      <a href={href} className="text-cyan-700 underline decoration-cyan-300 underline-offset-2 hover:text-cyan-800">
+        {children}
+      </a>
+    ) : (
+      <span>
+        {children}
+        {href && String(children) !== href ? ` (${href})` : ''}
+      </span>
+    ),
   blockquote: ({ children }) => (
     <blockquote className="mb-4 border-l-2 border-cyan-300 bg-cyan-50/60 px-4 py-2 text-slate-700 last:mb-0">
       {children}

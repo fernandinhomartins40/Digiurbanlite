@@ -82,7 +82,7 @@ describe('campos', () => {
         { key: 'objeto', label: 'Objeto', value: { a: 'segredo' }, rule: 'ALLOW' },
       ],
     });
-    expect(p.payload).toBe('Nome: [PESSOA_1]\nNascimento: 40-49 anos\nAberto: há 32 dias\nMotivo da Poda: Galhos Baixos');
+    expect(p.payload).toBe('Nome: [PESSOA_1]\nNascimento: 40-49 anos\nAberto: há cerca de 1 mês\nMotivo da Poda: Galhos Baixos');
     expect(p.report.blocked).toEqual(['cpf', 'semRegra', 'regraErrada', 'semTipo', 'faixaRuim', 'objeto']);
     expect(p.report.fields.map((f) => f.key)).toEqual(['nome', 'nascimento', 'abertura', 'motivo']);
     expect(p.report.masked).toEqual({ PESSOA: 1 });
@@ -120,9 +120,9 @@ describe('campos', () => {
     expect([17, 18, 25, 80, -1].map(ageRange)).toEqual(['menor de 18 anos', '18-19 anos', '20-29 anos', '80 anos ou mais', null]);
     expect([50, 1500, 2_000_000].map(amountRange)).toEqual(['até 100', 'de 1.000 a 2.000', 'acima de 1.000.000']);
     const date = (value: unknown) => toRange({ key: 'd', label: 'Data', value }, now());
-    expect([date('25/12/2026'), date('24/12/2026'), date('2026-12-30'), date('31/02/2026')]).toEqual(['hoje', 'há 1 dia', 'em 5 dias', null]);
+    expect([date('25/12/2026'), date('24/12/2026'), date('2026-12-30'), date('31/02/2026')]).toEqual(['há menos de 1 semana', 'há menos de 1 semana', 'em menos de 1 semana', null]);
     // 22h de Brasília ainda é o mesmo dia
-    expect(date('2026-12-26T01:00:00.000Z')).toBe('hoje');
+    expect(date('2026-12-26T01:00:00.000Z')).toBe('há menos de 1 semana');
   });
 });
 

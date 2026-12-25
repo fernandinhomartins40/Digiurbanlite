@@ -21,4 +21,5 @@ export type { AiPurpose, DigiurbanPurpose } from './digiurban/purposes';
 export {
   AI_BLOCKED_DEPARTMENTS, deriveFieldPolicies, deriveFieldPolicy, isAiBlockedArea, isSensitiveTopic, protectServiceData,
 } from './digiurban/field-policy';
+export { hasPersonalSensitiveText } from './digiurban/sensitive-text';
 export type { AreaInput, FieldPolicy, ServiceProtection } from './digiurban/field-policy';

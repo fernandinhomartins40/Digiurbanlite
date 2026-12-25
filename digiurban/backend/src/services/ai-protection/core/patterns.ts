@@ -80,11 +80,21 @@ const DDD = '(?:1[1-9]|2[12478]|3[1-8]|4[1-9]|5[1345]|6[1-9]|7[134579]|8[1-9]|9[
 const MONTHS = 'janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro';
 
 const RULES: Rule[] = [
+  // endereços da internet que apontam para uma pessoa ou um lugar
+  { kind: 'ENDERECO', re: /(?:https?:\/\/)?(?:www\.)?(?:maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.[a-z.]{2,6}|google\.[a-z.]{2,6}\/maps|waze\.com|ul\.waze\.com|openstreetmap\.org)[^\s\uE000-\uF8FF]{0,300}/g },
+  { kind: 'PESSOA', re: /(?:https?:\/\/)?(?:[a-z]{1,3}\.)?(?:facebook|fb|instagram|tiktok|linkedin|twitter|x)\.com(?:\.br)?\/[^\s\uE000-\uF8FF]{1,200}/g },
+  { kind: 'TEL', re: /(?:https?:\/\/)?(?:wa\.me|api\.whatsapp\.com|t\.me)\/[^\s\uE000-\uF8FF]{1,200}/g },
+  { kind: 'ENDERECO', re: new RegExp(`${L}[2-9cfghjmpqrvwx]{4,8}\\+[2-9cfghjmpqrvwx]{2,3}${R}`, 'g'), test: (m) => /\d/.test(m) },
+  // chave PIX aleatória, processo na justiça
+  { kind: 'PROTOCOLO', re: new RegExp(`${L}[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}${R}`, 'g') },
+  { kind: 'PROTOCOLO', re: /(?<!\d)\d{7} ?- ?\d{2} ?\. ?\d{4} ?\. ?\d ?\. ?\d{2} ?\. ?\d{4}(?!\d)/g },
+
   { kind: 'EMAIL', re: /[a-z0-9._%+-]{1,100}@[a-z0-9.-]{1,100}\.[a-z]{2,15}/g },
   { kind: 'EMAIL', re: new RegExp(`${L}[a-z0-9._-]{2,64} {0,2}[([]? ?(?:arroba|@) ?[)\\]]? {0,2}[a-z0-9-]{2,30}(?: ?(?:\\.| ponto ) ?[a-z]{2,10}){1,3}${R}`, 'g') },
   { kind: 'EMAIL', re: new RegExp(`${L}[a-z0-9._-]{2,64} {0,2}(?:arroba|@) {0,2}(?:gmail|hotmail|outlook|yahoo|icloud|uol|bol)${R}`, 'g') },
   { kind: 'PESSOA', re: /(?<![a-z0-9@.])@[a-z0-9._]{3,30}/g },
-  { kind: 'ENDERECO', re: /(?<![\d.])-?\d{1,2}\.\d{4,12} ?[,;/ ] ?-?\d{1,3}\.\d{4,12}(?!\d)/g },
+  { kind: 'ENDERECO', re: /(?<![\d.,])-? ?\d{1,2}[.,]\d{4,12}[\s,;/|]{1,4}-? ?\d{1,3}[.,]\d{4,12}(?!\d)/g },
+  { kind: 'ENDERECO', re: /(?<![\d.,])-? ?\d{1,2}[.,]\d{4,12}[^\d\uE000-\uF8FF]{1,25}?-? ?\d{1,3}[.,]\d{4,12}(?!\d)/g },
 
   // com pontuação própria
   { kind: 'CNPJ', re: new RegExp(`${L}[a-z0-9]{2}\\.[a-z0-9]{3}\\.[a-z0-9]{3} ?/ ?[a-z0-9]{4} ?- ?\\d{2}${R}`, 'g') },
@@ -99,9 +109,12 @@ const RULES: Rule[] = [
   { kind: 'RG', group: 1, re: new RegExp(`${L}(?:rg|r\\.g\\.?|identidade|cin)${R}${FILL}((?:[a-z]{2}[ -]?)?${NUM(5, 12)}(?: ?- ?[x\\d])?)${R}`, 'g') },
   { kind: 'CEP', group: 1, re: new RegExp(`${L}cep${R}${FILL}(${NUM(7, 8)})(?!\\d)`, 'g') },
   { kind: 'CARTAO', group: 1, re: new RegExp(`${L}(?:cartao|credito|debito)${R}${FILL}(${NUM(12, 19)})(?!\\d)`, 'g') },
-  { kind: 'TEL', group: 1, re: new RegExp(`${L}(?:tel|telefone|telefones|fone|celular|cel|whats|whatsapp|zap|zapzap|contato|contatos|recado|ligar|ligue|liga)${R}${FILL}((?:\\+ ?)?\\(?${'\\d(?:[ .\\-/()]{0,3}\\d){7,13}'})(?!\\d)`, 'g') },
+  { kind: 'TEL', group: 1, re: new RegExp(`${L}(?:tel|telefone|telefones|fone|celular|cel|whats|whatsapp|zap|zapzap|contato|contatos|recado|ligar|ligue|liga)${R}${FILL}((?:\\+ ?)?\\(?${'\\d(?:[ .\\-/()_|]{0,3}\\d){7,13}'})(?!\\d)`, 'g') },
   { kind: 'PLACA', group: 1, re: new RegExp(`${L}placas?${R}[^\\d\\n\\uE000-\\uF8FF]{0,25}?${L}([a-z]{3}[ .-]{0,3}\\d ?[a-z0-9] ?\\d ?\\d)${R}`, 'g') },
-  { kind: 'PROTOCOLO', group: 1, re: new RegExp(`${L}(?:nis|pis|pasep|nit|cnh|ctps|cadunico|habilitacao|titulo de eleitor|titulo eleitoral|passaporte|renavam|chassi|matricula|inscricao|protocolo|prontuario|pix)${R}${FILL}((?:[a-z]{1,6}[ -]?)?${NUM(4, 20)})${R}`, 'g') },
+  { kind: 'PROTOCOLO', group: 1, re: new RegExp(`${L}(?:nis|pis|pasep|nit|cnh|ctps|cadunico|habilitacao|titulo de eleitor|titulo eleitoral|titulo|passaporte|renavam|chassi|matricula|inscricao|protocolo|prontuario|pix)${R}${FILL}((?:[a-z]{1,6}[ -]?)?${NUM(4, 20)})${R}`, 'g') },
+
+  { kind: 'PROTOCOLO', group: 1, re: new RegExp(`${L}(?:agencia|ag|conta corrente|conta poupanca|conta|c/c|cc|poupanca)${R}[ :.nºo°-]{0,6}(\\d(?:[ .]?\\d){2,12}(?: ?- ?[x\\d])?)${R}(?! ?(?:reais|real|dias?|mes|meses|[,/]))`, 'g') },
+  { kind: 'PROTOCOLO', group: 1, re: new RegExp(`${L}oab${R}[ :./nºo°-]{0,6}((?:[a-z]{2}[ :./nºo°-]{0,4})?\\d(?:\\.?\\d){2,6})${R}`, 'g') },
 
   // com a palavra depois ("52998224725 é meu cpf")
   { kind: 'CPF', group: 1, re: new RegExp(`(?<!\\d)(${NUM(9, 11)})[^\\d\\n\\uE000-\\uF8FF]{1,15}?${L}cpf${R}`, 'g') },
@@ -111,7 +124,7 @@ const RULES: Rule[] = [
   // telefone escrito como telefone
   {
     kind: 'TEL',
-    re: /(?<![\d.,/-])(?:\+? ?55[ .-]{0,2})?\(? ?0?[1-9]\d ?\)?[ .-]{0,3}(?:9[ .-]{0,2})?\d{4}[ .-]{1,3}\d{4}(?![\d/]|-\d)/g,
+    re: /(?<![\d.,/-])(?:\+? ?55[ ._|-]{0,2})?\(? ?0?[1-9]\d ?\)?[ ._|-]{0,3}(?:9[ ._|-]{0,2})?\d{4}[ ._|-]{1,3}\d{4}(?![\d/]|-\d)/g,
     test: between(10, 14),
   },
   { kind: 'TEL', re: new RegExp(`(?<![\\d.,/-])(?:\\+? ?55 ?)?\\(? ?0?${DDD} ?\\)?[ .-]{0,3}(?:9[ .-]?\\d{8}|[2-5]\\d{7})(?![\\d/]|-\\d)`, 'g'), test: (m) => !isValidCpf(m) },
@@ -166,6 +179,19 @@ const BIRTH_DATES = [
   new RegExp(`${L}(?:nasc[a-z]{0,9}|dn|aniversario)${R}${FILL}(\\d{1,2}º? (?:de )?(?:${MONTHS})(?: (?:de )?\\d{2,4})?)${R}`, 'g'),
 ];
 
+/** Data antiga sem explicação costuma ser nascimento; data de lei fica. */
+function maskOldDates(text: string, masker: Masker): string {
+  const folded = fold(text);
+  const limit = new Date().getUTCFullYear() - 12;
+  const spans: Span[] = [];
+  for (const match of folded.matchAll(/(?<![\d.,/-])\d{1,2} ?[/.-] ?\d{1,2} ?[/.-] ?((?:19|20)\d{2})(?![\d/]|-\d)/g)) {
+    const start = match.index as number;
+    if (Number(match[1]) > limit || /(?:lei|decreto|portaria|resolucao|instrucao normativa)[^\n]{0,40}$/.test(folded.slice(Math.max(0, start - 60), start))) continue;
+    spans.push({ start, end: start + match[0].length, kind: 'PROTOCOLO' });
+  }
+  return masker.apply(text, spans);
+}
+
 function collect(text: string, rule: Rule): Span[] {
   const folded = fold(text);
   const spans: Span[] = [];
@@ -185,9 +211,11 @@ export function maskDocuments(input: string, masker: Masker): string {
   let text = input;
   if (/\d/.test(text)) {
     for (const re of BIRTH_DATES) text = masker.apply(text, collect(text, { kind: 'PROTOCOLO', re, group: 1 }));
+    text = maskOldDates(text, masker);
   }
   // documento válido vem antes de tudo: não pode ser confundido com telefone
   text = maskRuns(text, masker, true);
+  text = maskSplitDocuments(text, masker);
   for (const rule of RULES) text = masker.apply(text, collect(text, rule));
   text = maskRuns(text, masker, false);
   return maskSpokenNumbers(text, masker);
@@ -202,6 +230,26 @@ function maskRuns(text: string, masker: Masker, compactOnly: boolean): string {
     let kind = compactOnly || match[0].length <= 60 ? classifyRun(match[0]) : null;
     if (!kind && /^(?=.*[a-z])(?=.*\d)[a-z0-9]{14}$/.test(match[0]) && !/[a-z0-9]/.test(folded[start - 1] ?? ' ') && isValidCnpj(match[0])) kind = 'CNPJ';
     if (kind) spans.push({ start, end: start + match[0].length, kind });
+  }
+  return masker.apply(text, spans);
+}
+
+/** "602|847|139|96", um bloco por linha: qualquer sinal entre os blocos, desde que o dígito confira. */
+function maskSplitDocuments(text: string, masker: Masker): string {
+  const blocks = [...text.matchAll(/[0-9]+/g)].map((m) => ({ start: m.index as number, end: (m.index as number) + m[0].length, digits: m[0] }));
+  const spans: Span[] = [];
+  for (let i = 0; i < blocks.length; i += 1) {
+    let joined = blocks[i].digits;
+    for (let j = i + 1; j < blocks.length && joined.length < 14; j += 1) {
+      const gap = text.slice(blocks[j - 1].end, blocks[j].start);
+      if (gap.length > 3 || /[\p{L}\uE000-\uF8FF]/u.test(gap)) break;
+      joined += blocks[j].digits;
+      const kind = joined.length === 11 && isValidCpf(joined) ? 'CPF' : joined.length === 14 && isValidCnpj(joined) ? 'CNPJ' : null;
+      if (kind) {
+        spans.push({ start: blocks[i].start, end: blocks[j].end, kind });
+        break;
+      }
+    }
   }
   return masker.apply(text, spans);
 }

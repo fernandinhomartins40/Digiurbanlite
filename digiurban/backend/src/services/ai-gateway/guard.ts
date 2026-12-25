@@ -1,5 +1,5 @@
 /** O que acontece ANTES de qualquer envio: finalidade, área, assunto e proteção. */
-import { isAiBlockedArea, isAiPurpose, protect, ProtectionError, type AiPurpose, type Protected } from '../ai-protection';
+import { hasPersonalSensitiveText, isAiBlockedArea, isAiPurpose, protect, ProtectionError, type AiPurpose, type Protected } from '../ai-protection';
 import { recordBlocked, type ReceiptBase } from '../ai-receipts';
 import { AiBlockedError, type AiBlockedCode, type CallContext } from './types';
 
@@ -30,29 +30,8 @@ function isBlockedArea({ area, departmentCode }: CallContext): boolean {
   return isAiBlockedArea(typeof area === 'string' ? area : { ...area, departmentCode: area.departmentCode ?? departmentCode });
 }
 
-/** Finalidades com texto escrito pelo cidadão */
-const CITIZEN_TEXT: ReadonlySet<AiPurpose> = new Set<AiPurpose>(['entender_pedido', 'extrair_campos', 'bot_intencao', 'bot_orientacao', 'resumir_pedido']);
-
-/**
- * Saúde, violência ou criança no relato, quando ainda não se sabe o serviço
- * (a secretaria não basta). Só fatos sobre pessoas: "Secretaria de Saúde" passa.
- */
-const PERSONAL_SENSITIVE = new RegExp(
-  '\\b(?:' +
-    [
-      'doente', 'doencas?', 'diagnostic\\w*', 'laudos? medic\\w+', 'atestados? medic\\w+', 'receitas? medicas?', 'prontuario', 'cancer', 'quimioterapia', 'hiv', 'soropositiv\\w+',
-      'depressao', 'esquizofren\\w+', 'epilep\\w+', 'alzheimer', 'parkinson', 'diabet\\w+', 'hipertens\\w+', 'autis\\w+', 'deficien(?:te|tes|cia|cias)', 'cadeirante',
-      'gravida', 'gestante', 'gravidez', 'aborto', 'cirurgias?', 'remedios?', 'medicamentos?', 'internad[oa]', 'tratamento (?:medico|de saude|psicologico|psiquiatrico)', 'cid [a-z]\\d{2}',
-      'usuari[oa] de drogas?', 'dependente quimico', 'alcoolatra',
-      'estupr\\w+', 'violencia', 'agredi\\w+', 'agressor\\w*', 'abus(?:o|ou|ad[oa]) (?:sexual\\w*|de menor|de crianca)', 'maus tratos', 'medida protetiva', 'me bate(?:u)?', 'ameacou me matar',
-    ].join('|') +
-    ')\\b|\\b(?:filh[oa]|net[oa]|crianca|bebe|menin[oa]|sobrinh[oa]|enteado|enteada)\\b(?: \\S+){0,5} \\d{1,2} (?:anos|meses)\\b',
-);
-
-export function hasPersonalSensitiveText(text: string): boolean {
-  const plain = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
-  return PERSONAL_SENSITIVE.test(plain);
-}
+/** Finalidades com texto escrito por pessoas: a secretaria não basta para saber o assunto */
+const FREE_TEXT: ReadonlySet<AiPurpose> = new Set<AiPurpose>(['entender_pedido', 'extrair_campos', 'bot_intencao', 'bot_orientacao', 'resumir_pedido', 'assistente_servidor', 'resumir_processo_interno']);
 
 async function blockCall(input: CallContext, code: AiBlockedCode): Promise<never> {
   await recordBlocked(receiptBase(input));
@@ -64,7 +43,7 @@ export async function guard(input: CallContext, text?: string): Promise<Protecte
   const block = (code: AiBlockedCode) => blockCall(input, code);
   if (!isAiPurpose(input.purpose)) return block('UNKNOWN_PURPOSE');
   if (isBlockedArea(input)) return block('BLOCKED_AREA');
-  if (text && CITIZEN_TEXT.has(input.purpose) && hasPersonalSensitiveText(text)) return block('BLOCKED_AREA');
+  if (text && FREE_TEXT.has(input.purpose) && hasPersonalSensitiveText(text)) return block('BLOCKED_AREA');
   let result: Protected;
   try {
     result = protect({ purpose: input.purpose, text, fields: input.fields, known: input.known });

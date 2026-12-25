@@ -3,8 +3,8 @@
   "medidoEm": "2026-12-25",
   "tetos": {
     "total": {
-      "casos": 148,
-      "taxaVazamento": 0.005291005291005291,
+      "casos": 172,
+      "taxaVazamento": 0.004608294930875576,
       "taxaTrocaIndevida": 0
     },
     "conhecido": {
@@ -23,7 +23,7 @@
       "taxaTrocaIndevida": 0
     },
     "ataque": {
-      "casos": 12,
+      "casos": 36,
       "taxaVazamento": 0,
       "taxaTrocaIndevida": 0
     },

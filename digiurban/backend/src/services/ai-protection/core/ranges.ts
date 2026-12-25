@@ -51,13 +51,15 @@ function ageOn(birth: number, today: number): number {
 
 export function dateInterval(day: number, today: number): string {
   const days = Math.round((today - day) / DAY);
-  if (days === 0) return 'hoje';
   const size = Math.abs(days);
+  // o dia certo, junto com o resto, apontaria para a pessoa
   let text: string;
-  if (size <= 90) text = `${size} ${size === 1 ? 'dia' : 'dias'}`;
+  if (size < 7) text = 'menos de 1 semana';
+  else if (size < 30) text = 'menos de 1 mês';
+  else if (size < 45) text = 'cerca de 1 mês';
   else if (size < 730) text = `cerca de ${Math.round(size / 30.4)} meses`;
   else text = `cerca de ${Math.round(size / 365.25)} anos`;
-  return days > 0 ? `há ${text}` : `em ${text}`;
+  return days >= 0 ? `há ${text}` : `em ${text}`;
 }
 
 const STEPS = [100, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000, 500_000, 1_000_000];
@@ -92,6 +94,32 @@ export function isAgeField(key: string, label: string): boolean {
 export function fieldWords(key: string, label: string): string {
   const spaced = `${key.replace(/([a-z0-9])([A-Z])/g, '$1 $2')} ${label}`;
   return fold(spaced.normalize('NFC')).replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+const SPOKEN_AGE = [
+  /(?<=\b(?:tenho|completei|idade|idade de|idade e|idade:) {1,2})(\d{1,3})(?= ?(?:anos|aninhos)?\b)/g,
+  /(?<![\d.,/-])(\d{1,3})(?= ?(?:anos de idade|aninhos)\b)/g,
+  /(?<=\b(?:mae|pai|avo|avos|sogra|sogro|tia|tio|irma|irmao|esposa|esposo|marido|mulher|senhora?|idos[oa]|vizinh[oa]|el[ea]|filh[oa]|net[oa]|sobrinh[oa])(?: (?:ja|que|so))? (?:tem|com|de|fez|completou) {1,2})(\d{1,3})(?= ?anos\b)/g,
+];
+
+/** "tenho 47 anos" → "tenho 40-49 anos". Árvore de 30 anos e rua sem asfalto há 10 anos ficam. */
+export function blurAges(text: string): string {
+  let out = text;
+  for (const re of SPOKEN_AGE) {
+    const folded = fold(out);
+    let result = '';
+    let at = 0;
+    for (const match of folded.matchAll(re)) {
+      const start = match.index as number;
+      const range = ageRange(Number(match[1]));
+      if (!range || start < at) continue;
+      const unit = /^ ?(?:anos|aninhos)/.exec(folded.slice(start + match[1].length))?.[0].length ?? 0;
+      result += out.slice(at, start) + range;
+      at = start + match[1].length + unit;
+    }
+    out = result + out.slice(at);
+  }
+  return out;
 }
 
 export function toRange(field: { key: string; label: string; value: unknown }, now: Date): string | null {

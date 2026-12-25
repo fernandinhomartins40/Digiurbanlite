@@ -5,6 +5,7 @@
 import type { EntityKind, FieldRule, KnownValue, ProtectField } from '../core/types';
 import { guessKind } from '../core/protect';
 import { fieldWords } from '../core/ranges';
+import { hasPersonalSensitiveText, sensitiveForms } from './sensitive-text';
 
 /** Nomes que o catálogo dá aos dados do cadastro, sem o prefixo citizen_ */
 const CITIZEN_IDS = new Set([
@@ -28,7 +29,10 @@ const SENSITIVE = new RegExp(
     ')',
 );
 
-export const isSensitiveTopic = (...parts: Array<string | undefined>): boolean => SENSITIVE.test(fieldWords('', parts.filter(Boolean).join(' ')));
+export const isSensitiveTopic = (...parts: Array<string | undefined>): boolean => {
+  const text = parts.filter(Boolean).join(' ');
+  return sensitiveForms(text).some((form) => SENSITIVE.test(form)) || hasPersonalSensitiveText(text);
+};
 
 export interface FieldPolicy {
   key: string;
@@ -42,7 +46,7 @@ export interface FieldPolicy {
 
 /** Quanto mais alto, mais fechado. */
 const STRICTNESS: Record<FieldRule, number> = { ALLOW: 0, RANGE: 1, CODE: 2, BLOCK: 3 };
-const QUASI = /\b(?:idade|bairro|profissao|ocupacao|escolaridade|estado civil|naturalidade|cargo)\b/;
+const QUASI = /\b(?:idade|bairro|profissao|ocupacao|escolaridade|estado civil|naturalidade|cargo|faixa etaria|quantos anos|distrito|localidade|comunidade|setor|povoado|vila|loteamento)\b/;
 
 /** Regra de todos os campos do formulário, a partir do `formSchema` do serviço. */
 export function deriveFieldPolicies(formSchema: unknown): FieldPolicy[] {
