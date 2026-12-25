@@ -30,6 +30,12 @@ const withPWA = require('@ducanh2912/next-pwa').default({
         handler: 'NetworkOnly',
       },
       {
+        // Fichas e cópia dos dados do cidadão: nunca deixar cópia aberta no aparelho.
+        // Precisa vir antes da regra geral de /api.
+        urlPattern: /^https?:\/\/.*\/api\/citizen\/(data-cards|auth\/my-data).*/,
+        handler: 'NetworkOnly',
+      },
+      {
         // ✅ CORRIGIDO: NÃO cachear rotas administrativas autenticadas
         urlPattern: /^https?:\/\/.*\/api\/(?!admin|auth|protocols|chamados).*/,
         handler: 'NetworkFirst',

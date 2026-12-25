@@ -5,6 +5,7 @@ import { CitizenLayout } from '@/components/citizen/CitizenLayout';
 import { Card, CardContent } from '@/components/ui/card';
 import { useCitizenAuth } from '@/contexts/CitizenAuthContext';
 import {
+  ClipboardList,
   FileCheck,
   Bell,
   Settings,
@@ -59,6 +60,13 @@ export default function MaisPage() {
       description: 'Pessoas da sua casa e pedidos em nome delas',
       icon: Users,
       href: '/cidadao/familia',
+    },
+    {
+      id: 'my-data',
+      label: 'Meus dados',
+      description: 'Imóvel, veículo e negócio',
+      icon: ClipboardList,
+      href: '/cidadao/meus-dados',
     },
     {
       id: 'documents',

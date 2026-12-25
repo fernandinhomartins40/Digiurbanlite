@@ -49,7 +49,7 @@ export function BottomNavigation({ hideOnDesktop = false }: { hideOnDesktop?: bo
           label: 'Eu',
           href: '/cidadao/mais',
           icon: User,
-          alsoActiveOn: ['/cidadao/perfil', '/cidadao/familia', '/cidadao/documentos', '/cidadao/biometria-facial'],
+          alsoActiveOn: ['/cidadao/perfil', '/cidadao/meus-dados', '/cidadao/familia', '/cidadao/documentos', '/cidadao/biometria-facial'],
         },
       ]}
       trailing={{ label: 'Abrir o assistente', href: '/cidadao/assistente', icon: Sparkles }}

@@ -536,6 +536,15 @@ export default function PerfilPage() {
           </div>
         )}
 
+        {/* fichas guardadas para os pedidos */}
+        <Link href="/cidadao/meus-dados" className="flex items-center justify-between gap-3 rounded-2xl border bg-white p-4 hover:bg-gray-50 sm:px-6">
+          <span className="min-w-0">
+            <span className="block font-medium text-gray-900">Imóvel, veículo e negócio</span>
+            <span className="block text-sm text-gray-600">Guarde uma vez e use nos seus pedidos</span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" />
+        </Link>
+
         {/* 3. senha */}
         <Section
           title="Senha"
