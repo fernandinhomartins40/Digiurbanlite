@@ -475,6 +475,19 @@ Substitui o padrão "módulo-por-serviço" (metadados hardcoded em `MANAGEMENT_C
 - `MANAGEMENT_CONFIGS` e o `switch` de `analyzeCustomData` estão DEPRECADOS (fallback enquanto flags off); remover só após F3–F5 estáveis em todos os tenants
 - Cliente frontend: `frontend/src/services/registry.service.ts`
 
+### Pedido pronto e proteção de dados na IA (2026-12)
+Plano em `docs/produto/PLANO-PEDIDO-PRONTO.md`; protocolo aberto em `docs/protocolo-protecao-ia/`; ataque e limites em `docs/produto/RELATORIO-ATAQUE-PROTECAO.md`.
+- **Regras que não se negociam**: toda chamada de IA passa pelo gateway (`services/ai-gateway/guard.ts` → `protect()`); recibo SEM conteúdo gravado antes do envio (`services/ai-receipts`); tabela de códigos só em memória; falhou a proteção = segue sem IA; IA não muda situação, não aprova, não assina; preenchimento manual sempre possível. Nunca escrever "anônimo", "garantido" ou "100% LGPD"
+- **Protetor** (`services/ai-protection/`): `core/` é independente (vai virar código aberto, sem importar nada do Digiurban), `digiurban/` tem as regras da casa. Regra por campo `x-ai-rule` (BLOCK/CODE/RANGE/ALLOW; na dúvida BLOCK). Área sem IA externa: Saúde, Assistência Social, Mulheres, Segurança, denúncia anônima, menores. Assunto delicado no texto = `hasPersonalSensitiveText` (`digiurban/sensitive-text.ts`), vale para toda finalidade com texto livre, também a dos servidores
+- Falha de vazamento nova = caso em `__tests__/fixtures/ai-leak/ataques.json` JUNTO com a correção (teto do grupo é zero); medir com `npx tsx scripts/ai-leak-report.ts --gravar`. Código dentro de link não volta a ser dado (`restoreCodes`); telas com texto da IA não desenham `img` nem link externo
+- **Modo por serviço** `MANUAL` (padrão) | `ASSISTED` | `READY`; ligar em município real é decisão do dono. Pilotos: poda, alvará de funcionamento, matrícula escolar (sem IA)
+- **Fichas do cidadão** (`services/citizen-cards/`, cifradas): balcão recebe só as sugestões do serviço, nunca a ficha; toda abertura vai para a auditoria. **Prontidão** do pedido em `services/readiness/`. **Entender o pedido** em `services/assist/`. Relatório em `/admin/resultado-assistente`
+- **Cifra de RG, nome da mãe e renda** (`services/citizen-field-crypto/`, `docs/CIFRA-DADOS-CIDADAO.md`): DESLIGADA; ligar só o dono, depois de guardar cópia do `JWT_SECRET`. A extensão da cifra vem ANTES da `tenantExtension`
+- **Registro (log) nunca leva conteúdo**: endereço por `safeUrl()` (`utils/safe-url.ts`), erro só com nomes dos campos, bot só com id/tipo/tamanho, `console.error` com `code||name` (mensagem do Prisma repete os dados). No nginx, `$log_uri`. PWA guarda só `/api/public` e `/api/maps/config`; o resto é NetworkOnly
+- `utils/json-response-guard.ts` tira hash de senha de qualquer resposta JSON; é a última barreira, não a regra: devolva sempre lista fechada de campos
+- `findUnique/update/delete/upsert` com chave composta: a `prisma-tenant-extension` abre a chave (`expandCompoundKey`)
+- Smoke de ponta a ponta: `npm run smoke:pedido-pronto` (Postgres LOCAL, novo, com migrations; não precisa de Redis nem IA)
+
 ### Backend
 - **Sessão do painel se renova em uso** (`services/admin-session.service.ts`): cookie de 1 h renovado pelo `adminAuthMiddleware` e pelo `/admin/auth/me` após 10 min; limite de 24 h desde o login (`loginAt` no JWT). O `AdminAuthContext` chama `/me` a cada 10 min com a tela aberta (TV não cai)
 - ⚠️ `backend/src/shared/` é CÓPIA: no build o Docker sobrescreve com `digiurban/shared/` (fonte de verdade). Tipos/constantes compartilhados se alteram em `digiurban/shared/` e copiam para `backend/src/shared/` — senão compila aqui e quebra no CI

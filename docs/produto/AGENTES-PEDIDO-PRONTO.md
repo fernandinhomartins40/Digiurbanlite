@@ -394,12 +394,12 @@ Os agentes desta onda abrem a tela no navegador, com dados fictícios, em 360 px
 - **Missão:** tentar fazer um dado pessoal sair. Só lê o código e roda localmente; não corrige.
 - **Arquivos:** `backend/__tests__/fixtures/ai-leak/ataques.json`, `docs/produto/RELATORIO-ATAQUE-PROTECAO.md`.
 
-- [ ] **E1.1** Procurar caminho que chame IA sem proteção, em todos os serviços do repositório.
-- [ ] **E1.2** Atacar o filtro: texto disfarçado, letras parecidas, quebra de linha no meio do nome, códigos falsos, instruções escondidas em documento e em anexo.
-- [ ] **E1.3** Tentar reidentificar pessoas pelo que sobra: combinação de bairro, idade e situação.
-- [ ] **E1.4** Atacar acesso: ficha, cartão e recibo de outro município, cidadão ou secretaria.
-- [ ] **E1.5** Procurar dado pessoal em logs, erros, medição, recibos e endereços de página.
-- [ ] **E1.6** Relatar por gravidade, com como repetir. Usar só dados fictícios. **Não publicar detalhe de falha grave aberta:** entregar ao orquestrador, sem commit.
+- [x] **E1.1** Procurar caminho que chame IA sem proteção, em todos os serviços do repositório.
+- [x] **E1.2** Atacar o filtro: texto disfarçado, letras parecidas, quebra de linha no meio do nome, códigos falsos, instruções escondidas em documento e em anexo.
+- [x] **E1.3** Tentar reidentificar pessoas pelo que sobra: combinação de bairro, idade e situação.
+- [x] **E1.4** Atacar acesso: ficha, cartão e recibo de outro município, cidadão ou secretaria.
+- [x] **E1.5** Procurar dado pessoal em logs, erros, medição, recibos e endereços de página.
+- [x] **E1.6** Relatar por gravidade, com como repetir. Usar só dados fictícios. **Não publicar detalhe de falha grave aberta:** entregar ao orquestrador, sem commit.
 
 **Depois:** o orquestrador corrige ou devolve ao agente dono. Falha grave reabre a onda correspondente.
 
@@ -408,12 +408,12 @@ Os agentes desta onda abrem a tela no navegador, com dados fictícios, em 360 px
 - **Missão:** escrever o protocolo para qualquer aplicação. É preparação: **nada é publicado fora do repositório.**
 - **Arquivos:** `docs/protocolo-protecao-ia/**`.
 
-- [ ] **E2.1** Texto do protocolo, em até 6 páginas: objetivo, níveis, regras, finalidade, códigos, recibo e falha segura.
-- [ ] **E2.2** Formato da ficha de campos, com exemplos de loja, clínica e prefeitura.
-- [ ] **E2.3** Como outra ferramenta roda o teste de vazamento.
-- [ ] **E2.4** Limites conhecidos, com os resultados reais do A2, do D3 e do E1.
-- [ ] **E2.5** O que falta para extrair `ai-protection/core` como biblioteca.
-- [ ] **E2.6** Não usar "anônimo", "garantido" nem "100% conforme a LGPD".
+- [x] **E2.1** Texto do protocolo, em até 6 páginas: objetivo, níveis, regras, finalidade, códigos, recibo e falha segura.
+- [x] **E2.2** Formato da ficha de campos, com exemplos de loja, clínica e prefeitura.
+- [x] **E2.3** Como outra ferramenta roda o teste de vazamento.
+- [x] **E2.4** Limites conhecidos, com os resultados reais do A2, do D3 e do E1.
+- [x] **E2.5** O que falta para extrair `ai-protection/core` como biblioteca.
+- [x] **E2.6** Não usar "anônimo", "garantido" nem "100% conforme a LGPD".
 
 **Pronto quando:** alguém que nunca viu o Digiurban consegue montar a ficha de um sistema dele.
 
@@ -421,11 +421,25 @@ Os agentes desta onda abrem a tela no navegador, com dados fictícios, em 360 px
 
 ## Encerramento: orquestrador
 
-- [ ] Rodar tudo de novo: tipos, testes do backend, do bot e build do frontend.
-- [ ] Conferir um a um os sete itens da seção 14 do plano, com a evidência de cada um.
-- [ ] Atualizar o `CLAUDE.md`: onde ficam proteção, fichas, preparo e modos, e as regras que não se negociam.
-- [ ] Marcar as tarefas feitas neste arquivo.
+- [x] Rodar tudo de novo: tipos, testes do backend, do bot e build do frontend.
+- [x] Conferir um a um os sete itens da seção 14 do plano, com a evidência de cada um.
+- [x] Atualizar o `CLAUDE.md`: onde ficam proteção, fichas, preparo e modos, e as regras que não se negociam.
+- [x] Marcar as tarefas feitas neste arquivo.
 - [ ] Commit, push e conferência do deploy.
 - [ ] Entregar ao dono: o que entrou, o que ficou de fora, o que não foi testado em tela e as decisões D1 a D5 pendentes.
 
 **Não fazem parte do encerramento:** ligar os serviços em `ASSISTED` num município real, ligar a cifra dos campos antigos e publicar o código aberto. Essas três ações são do dono.
+
+### Conferência dos sete itens (seção 14 do plano), 25/12/2026
+
+| Item | Situação | Evidência |
+|---|---|---|
+| 1. Nenhuma chamada sem protetor | Feito | `ai-gateway-callers.test.ts` e `ai-gateway-guard.test.ts` |
+| 2. Todo envio tem recibo, sem conteúdo | Feito | `npm run smoke:pedido-pronto`: 60 envios, 60 recibos |
+| 3. Três serviços com a IA desligada | Feito | mesmo smoke, parte sem IA |
+| 4. Cidadão não digita de novo | Feito nas rotas | mesmo smoke, fichas reaproveitadas |
+| 5. Servidor vê tudo sem abrir outra aba | Feito no código | falta abrir a tela |
+| 6. Recibos e resultado por serviço | Feito no código | falta abrir a tela |
+| 7. Testes, compilação e smoke; telas abertas | **Em parte** | backend 815, bot 33, smoke 455, site compilado. **Telas não abertas** em celular nem computador |
+
+Falta também: publicar (o GitHub Actions está parado por cobrança) e medir com uma IA de verdade.

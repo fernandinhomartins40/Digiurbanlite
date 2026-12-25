@@ -1,0 +1,48 @@
+{
+  "formato": "ficha-de-campos/1",
+  "sistema": "Clínica (fictícia)",
+  "finalidades": {
+    "conferir_cadastro": {
+      "descricao": "Dizer o que falta no cadastro. A IA só sabe se o dado existe.",
+      "limites": { "level": 1, "allowsText": false, "maxTextChars": 0, "maxFields": 20, "maxFieldChars": 1000, "maxQuasi": 2 },
+      "campos": [
+        { "key": "paciente", "label": "Nome completo", "rule": "CODE", "kind": "PESSOA", "motivo": "no nível 1 sai só disponível ou falta" },
+        { "key": "telefone", "label": "Telefone", "rule": "CODE", "kind": "TEL", "motivo": "no nível 1 sai só disponível ou falta" },
+        { "key": "convenio", "label": "Número do convênio", "rule": "CODE", "kind": "PROTOCOLO", "motivo": "no nível 1 sai só disponível ou falta" },
+        { "key": "motivo_consulta", "label": "Motivo da consulta", "rule": "BLOCK", "motivo": "saúde: nem a existência é informada" }
+      ]
+    },
+    "escrever_lembrete": {
+      "descricao": "Escrever o lembrete da consulta. Sem texto livre, porque o núcleo não reconhece informação de saúde.",
+      "limites": { "level": 2, "allowsText": false, "maxTextChars": 0, "maxFields": 20, "maxFieldChars": 2000, "maxQuasi": 1 },
+      "campos": [
+        { "key": "paciente", "label": "Paciente", "rule": "CODE", "kind": "PESSOA", "motivo": "o lembrete chama pelo nome" },
+        { "key": "nascimento", "label": "Data de nascimento", "rule": "RANGE", "quasi": true, "motivo": "o tom muda com a faixa de idade" },
+        { "key": "data_consulta", "label": "Data da consulta", "rule": "RANGE", "motivo": "basta saber se está perto" },
+        { "key": "formato", "label": "Formato da consulta", "rule": "ALLOW", "motivo": "lista fechada: presencial ou por vídeo" },
+        { "key": "especialidade", "label": "Especialidade", "rule": "BLOCK", "motivo": "revela o problema de saúde" },
+        { "key": "motivo_consulta", "label": "Motivo da consulta", "rule": "BLOCK", "motivo": "saúde" },
+        { "key": "prontuario", "label": "Prontuário", "rule": "BLOCK", "kind": "PROTOCOLO", "motivo": "não ajuda no lembrete" }
+      ]
+    }
+  },
+  "exemplo": {
+    "hoje": "2026-12-25",
+    "finalidade": "escrever_lembrete",
+    "valores": {
+      "paciente": "Edgar Molina Prestes",
+      "nascimento": "1984-03-17",
+      "data_consulta": "2027-01-04",
+      "formato": "Presencial",
+      "especialidade": "Cardiologia",
+      "motivo_consulta": "Dor no peito ao subir escada",
+      "prontuario": "P-55218"
+    },
+    "conhecidos": [],
+    "esperado": {
+      "payload": "Paciente: [PESSOA_1]\nData de nascimento: 40-49 anos\nData da consulta: em menos de 1 mês\nFormato da consulta: Presencial",
+      "masked": { "PESSOA": 1 },
+      "blocked": ["especialidade", "motivo_consulta", "prontuario"]
+    }
+  }
+}

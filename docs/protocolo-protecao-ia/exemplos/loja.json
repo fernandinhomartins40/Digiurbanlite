@@ -1,0 +1,41 @@
+{
+  "formato": "ficha-de-campos/1",
+  "sistema": "Loja virtual (fictícia)",
+  "finalidades": {
+    "rascunhar_resposta_ao_cliente": {
+      "descricao": "Sugerir a resposta a uma reclamação de entrega. Uma pessoa revisa antes de enviar.",
+      "limites": { "level": 2, "allowsText": true, "maxTextChars": 2000, "maxFields": 20, "maxFieldChars": 3000, "maxQuasi": 2 },
+      "campos": [
+        { "key": "cliente", "label": "Cliente", "rule": "CODE", "kind": "PESSOA", "motivo": "a resposta precisa chamar pelo nome" },
+        { "key": "cpf", "label": "CPF", "rule": "BLOCK", "kind": "CPF", "motivo": "não ajuda na resposta" },
+        { "key": "telefone", "label": "Telefone", "rule": "BLOCK", "kind": "TEL", "motivo": "não ajuda na resposta" },
+        { "key": "entrega", "label": "Endereço de entrega", "rule": "BLOCK", "kind": "ENDERECO", "motivo": "não ajuda na resposta" },
+        { "key": "pedido", "label": "Número do pedido", "rule": "CODE", "kind": "PROTOCOLO", "motivo": "a resposta cita o pedido" },
+        { "key": "data_compra", "label": "Data da compra", "rule": "RANGE", "motivo": "basta saber há quanto tempo" },
+        { "key": "valor", "label": "Valor do pedido", "rule": "RANGE", "motivo": "basta a faixa" },
+        { "key": "situacao", "label": "Situação da entrega", "rule": "ALLOW", "motivo": "lista fechada, não fala da pessoa" }
+      ]
+    }
+  },
+  "exemplo": {
+    "hoje": "2026-12-25",
+    "finalidade": "rascunhar_resposta_ao_cliente",
+    "valores": {
+      "cliente": "Otília Brandt",
+      "cpf": "111.222.333-44",
+      "telefone": "(11) 90000-1234",
+      "entrega": "Rua dos Cedros, 731",
+      "pedido": "PED-88213",
+      "data_compra": "2026-11-23",
+      "valor": 349.9,
+      "situacao": "Atrasada"
+    },
+    "texto": "Oi, aqui é a Otília Brandt. O pedido PED-88213 não chegou na Rua dos Cedros, 731. Podem ligar no 11 90000-1234?",
+    "conhecidos": [],
+    "esperado": {
+      "payload": "Cliente: [PESSOA_1]\nNúmero do pedido: [PROTOCOLO_1]\nData da compra: há cerca de 1 mês\nValor do pedido: de 100 a 500\nSituação da entrega: Atrasada\n\nTexto:\nOi, aqui é a [PESSOA_1]. O pedido [PROTOCOLO_1] não chegou na [ENDERECO_1]. Podem ligar no [TEL_1]?",
+      "masked": { "PESSOA": 2, "PROTOCOLO": 2, "ENDERECO": 1, "TEL": 1 },
+      "blocked": ["cpf", "telefone", "entrega"]
+    }
+  }
+}

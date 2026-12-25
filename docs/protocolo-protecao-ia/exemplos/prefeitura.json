@@ -1,0 +1,42 @@
+{
+  "formato": "ficha-de-campos/1",
+  "sistema": "Prefeitura (fictícia)",
+  "finalidades": {
+    "resumir_pedido": {
+      "descricao": "Resumir um pedido de poda de árvore para quem vai decidir.",
+      "limites": { "level": 2, "allowsText": true, "maxTextChars": 4000, "maxFields": 60, "maxFieldChars": 6000, "maxQuasi": 2 },
+      "campos": [
+        { "key": "solicitante", "label": "Solicitante", "rule": "CODE", "kind": "PESSOA", "motivo": "o resumo cita quem pediu" },
+        { "key": "cpf", "label": "CPF", "rule": "BLOCK", "kind": "CPF", "motivo": "não ajuda no resumo" },
+        { "key": "renda", "label": "Renda familiar", "rule": "BLOCK", "motivo": "tema sensível" },
+        { "key": "local", "label": "Local da árvore", "rule": "CODE", "kind": "ENDERECO", "motivo": "o resumo cita o local sem revelar" },
+        { "key": "bairro", "label": "Bairro", "rule": "ALLOW", "quasi": true, "motivo": "ajuda a planejar a equipe; conta no limite de dados indiretos" },
+        { "key": "tipo_poda", "label": "Tipo de poda", "rule": "ALLOW", "motivo": "lista fechada" },
+        { "key": "fio_eletrico", "label": "Perto de fio elétrico?", "rule": "ALLOW", "motivo": "sim ou não; muda a prioridade" },
+        { "key": "data_pedido", "label": "Data do pedido", "rule": "RANGE", "motivo": "basta saber há quanto tempo" }
+      ]
+    }
+  },
+  "exemplo": {
+    "hoje": "2026-12-25",
+    "finalidade": "resumir_pedido",
+    "valores": {
+      "solicitante": "Edvânia Skrepec",
+      "cpf": "111.222.333-44",
+      "renda": 1837.45,
+      "local": "Rua Tamoios, 731",
+      "bairro": "Aurora",
+      "tipo_poda": "Galhos baixos",
+      "fio_eletrico": true,
+      "data_pedido": "2026-11-23",
+      "campo_criado_ontem": "Recado para Jandira Mattos"
+    },
+    "texto": "Sou a Edvânia, da Rua Tamoios 731. Os galhos encostam no fio. Meu vizinho Osmar Tavares também reclamou.",
+    "conhecidos": [{ "value": "Osmar Tavares", "kind": "PESSOA" }],
+    "esperado": {
+      "payload": "Solicitante: [PESSOA_1]\nLocal da árvore: [ENDERECO_1]\nBairro: Aurora\nTipo de poda: Galhos baixos\nPerto de fio elétrico?: sim\nData do pedido: há cerca de 1 mês\n\nTexto:\nSou a [PESSOA_2], da [ENDERECO_2]. Os galhos encostam no fio. Meu vizinho [PESSOA_3] também reclamou.",
+      "masked": { "PESSOA": 3, "ENDERECO": 2 },
+      "blocked": ["cpf", "renda", "campo_criado_ontem"]
+    }
+  }
+}
