@@ -399,6 +399,8 @@ loadRoute('/api/citizen/notifications', './routes/citizen-notifications');
 loadRoute('/api/citizen/location', './routes/citizen-location.routes');
 loadRoute('/api/citizen/data-cards', './routes/citizen-data-cards.routes');
 loadRoute('/api', './routes/assist-understand.routes');
+loadRoute('/api/admin/citizen-cards', './routes/admin-citizen-cards.routes'); // fichas no balcão
+loadRoute('/api/admin/service-assist-mode', './routes/service-assist-mode.routes'); // modo de ajuda do serviço
 loadRoute('/api/admin/ai-receipts', './routes/admin-ai-receipts.routes'); // recibos do que foi enviado à IA
 loadRoute('/api', './routes/assist-document.routes'); // /citizen/assist e /admin/assist (acesso conferido em cada rota)
 

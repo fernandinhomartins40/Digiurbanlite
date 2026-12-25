@@ -24,6 +24,7 @@ interface Settings {
   botChatDays: number;
   humanChatDays: number;
   assistantDays: number;
+  aiReceiptDays: number;
   lastRunAt: string | null;
   lastRunSummary: Summary | null;
   faceUnmatchedImageDays: number;
@@ -39,6 +40,7 @@ interface Summary {
   flowStates: number;
   legacyBotMessages: number;
   assistantConversations: number;
+  aiReceipts: number;
 }
 
 const SUMMARY_LABELS: Array<[keyof Summary, string]> = [
@@ -47,6 +49,7 @@ const SUMMARY_LABELS: Array<[keyof Summary, string]> = [
   ['legacyBotMessages', 'Mensagens do bot antigo'],
   ['chatMessages', 'Mensagens do chat cidadão × servidor (sem protocolo)'],
   ['assistantConversations', 'Conversas do Assistente de IA dos servidores'],
+  ['aiReceipts', 'Registros do que foi enviado para a IA'],
 ];
 
 async function api(url: string, init?: RequestInit) {
@@ -62,7 +65,7 @@ export default function PrivacyPage() {
   const { toast } = useToast();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [pending, setPending] = useState<Summary | null>(null);
-  const [form, setForm] = useState({ enabled: false, botChatDays: '365', humanChatDays: '730', assistantDays: '180' });
+  const [form, setForm] = useState({ enabled: false, botChatDays: '365', humanChatDays: '730', assistantDays: '180', aiReceiptDays: '365' });
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [running, setRunning] = useState(false);
@@ -75,6 +78,7 @@ export default function PrivacyPage() {
       botChatDays: String(data.settings.botChatDays),
       humanChatDays: String(data.settings.humanChatDays),
       assistantDays: String(data.settings.assistantDays),
+      aiReceiptDays: String(data.settings.aiReceiptDays ?? 365),
     });
   };
 
@@ -101,6 +105,7 @@ export default function PrivacyPage() {
           botChatDays: Number(form.botChatDays),
           humanChatDays: Number(form.humanChatDays),
           assistantDays: Number(form.assistantDays),
+          aiReceiptDays: Number(form.aiReceiptDays),
         }),
       });
       apply(data);
@@ -146,7 +151,7 @@ export default function PrivacyPage() {
   }
 
   const pendingTotal = pending ? Object.values(pending).reduce((a, b) => a + b, 0) : 0;
-  const days = (key: 'botChatDays' | 'humanChatDays' | 'assistantDays', label: string, hint: string) => (
+  const days = (key: 'botChatDays' | 'humanChatDays' | 'assistantDays' | 'aiReceiptDays', label: string, hint: string) => (
     <div className="space-y-1">
       <Label htmlFor={key}>{label}</Label>
       <div className="flex items-center gap-2">
@@ -154,7 +159,7 @@ export default function PrivacyPage() {
           id={key}
           type="number"
           min={key === 'assistantDays' ? 7 : 30}
-          max={3650}
+          max={key === 'aiReceiptDays' ? 1825 : 3650}
           className="w-32"
           value={form[key]}
           disabled={!isAdmin}
@@ -173,12 +178,12 @@ export default function PrivacyPage() {
           <ShieldCheck className="h-7 w-7 text-blue-600" />
           Privacidade
         </h1>
-        <p className="text-gray-600">Por quanto tempo o sistema guarda conversas e biometria. Depois do prazo, o conteúdo é apagado (LGPD).</p>
+        <p className="text-gray-600">Por quanto tempo o sistema guarda conversas, registros da IA e biometria. Depois do prazo, o conteúdo é apagado (LGPD).</p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Prazo de guarda das conversas</CardTitle>
+          <CardTitle>Prazo de guarda das conversas e dos registros da IA</CardTitle>
           <CardDescription>
             Conversas ligadas a um protocolo não são apagadas: fazem parte do processo e seguem a guarda do protocolo.
           </CardDescription>
@@ -192,10 +197,11 @@ export default function PrivacyPage() {
             <Switch checked={form.enabled} disabled={!isAdmin} onCheckedChange={(v) => setForm((f) => ({ ...f, enabled: v }))} />
           </div>
 
-          <div className="grid gap-6 md:grid-cols-3">
+          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
             {days('botChatDays', 'Conversas com o DigiBot', 'Inclui o que o cidadão digitou nos atendimentos do bot.')}
             {days('humanChatDays', 'Chat com servidores', 'Conversas cidadão × servidor sem protocolo.')}
             {days('assistantDays', 'Assistente de IA', 'Conversas dos servidores com o Assistente.')}
+            {days('aiReceiptDays', 'Registros da IA', 'O que foi enviado para a IA, sem o conteúdo. De 30 a 1825 dias.')}
           </div>
 
           {isAdmin && (

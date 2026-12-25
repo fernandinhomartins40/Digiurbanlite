@@ -5,16 +5,20 @@ import { confirmDialog } from '@/lib/dialogs'
  * IA e créditos do município (painel do servidor, administradores).
  * Saldo, consumo por tipo de uso, extrato e compra de pacotes. A compra gera
  * uma fatura da plataforma; os créditos entram quando o pagamento é confirmado.
+ * Aba "O que foi enviado para a IA" (?aba=enviado): recibos sem conteúdo.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Bell, Bot, CheckCircle2, Clock, Loader2, ShoppingCart, Sparkles, TriangleAlert } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/hooks/use-toast'
 import { isNativeApp } from '@/lib/native-app'
+import { AiReceiptsTab } from './AiReceiptsTab'
 
 interface Pkg {
   id: string
@@ -59,6 +63,40 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 const fmt = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
 
 export default function AiCreditsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AiCreditsTabs />
+    </Suspense>
+  )
+}
+
+function AiCreditsTabs() {
+  const router = useRouter()
+  const tab = useSearchParams()?.get('aba') === 'enviado' ? 'enviado' : 'creditos'
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="flex items-center gap-2 text-3xl font-bold text-gray-900">
+          <Sparkles className="h-7 w-7 text-blue-600" />
+          IA e créditos
+        </h1>
+        <p className="text-gray-600">
+          O DigiBot usa inteligência artificial para entender o cidadão e preencher os pedidos. Cada uso consome créditos do município.
+        </p>
+      </div>
+      <Tabs value={tab} onValueChange={(value) => router.replace(value === 'enviado' ? '/admin/ia-creditos?aba=enviado' : '/admin/ia-creditos', { scroll: false })}>
+        <TabsList className="max-w-full justify-start overflow-x-auto">
+          <TabsTrigger value="creditos">Créditos</TabsTrigger>
+          <TabsTrigger value="enviado">O que foi enviado para a IA</TabsTrigger>
+        </TabsList>
+        <TabsContent value="creditos" className="mt-4"><CreditsTab /></TabsContent>
+        <TabsContent value="enviado" className="mt-4"><AiReceiptsTab /></TabsContent>
+      </Tabs>
+    </div>
+  )
+}
+
+function CreditsTab() {
   const { toast } = useToast()
   const [data, setData] = useState<Summary | null>(null)
   const [loading, setLoading] = useState(true)
@@ -161,16 +199,6 @@ export default function AiCreditsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-3xl font-bold text-gray-900">
-          <Sparkles className="h-7 w-7 text-blue-600" />
-          IA e créditos
-        </h1>
-        <p className="text-gray-600">
-          O DigiBot usa inteligência artificial para entender o cidadão e preencher os pedidos. Cada uso consome créditos do município.
-        </p>
-      </div>
-
       {low && (
         <Card className="border-amber-300 bg-amber-50">
           <CardContent className="flex items-start gap-3 pt-6 text-sm text-amber-900">
@@ -226,7 +254,7 @@ export default function AiCreditsPage() {
                 </>
               )}
             </p>
-            <p className="text-xs text-gray-500">Dados pessoais são mascarados antes de qualquer envio (LGPD).</p>
+            <p className="text-xs text-gray-500">Os dados pessoais reconhecidos são trocados por códigos antes de cada envio.</p>
           </CardContent>
         </Card>
       </div>

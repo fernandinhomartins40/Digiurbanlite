@@ -43,6 +43,8 @@ router.put('/retention', ADMIN, async (req, res) => {
         botChatDays: z.number().int().min(30, 'Mínimo de 30 dias').max(3650).optional(),
         humanChatDays: z.number().int().min(30, 'Mínimo de 30 dias').max(3650).optional(),
         assistantDays: z.number().int().min(7, 'Mínimo de 7 dias').max(3650).optional(),
+        // recibos do que foi enviado à IA: guardam só nomes de campos, nunca o conteúdo
+        aiReceiptDays: z.number().int('Use um número inteiro de dias').min(30, 'Mínimo de 30 dias para os recibos da IA').max(1825, 'Máximo de 5 anos (1825 dias) para os recibos da IA').optional(),
         // biometria: foto de quem não foi reconhecido no máximo 30 dias (minimização)
         faceUnmatchedImageDays: z.number().int().min(1, 'Mínimo de 1 dia').max(30, 'Máximo de 30 dias').optional(),
         faceEventImageDays: z.number().int().min(1, 'Mínimo de 1 dia').max(365, 'Máximo de 365 dias').optional(),

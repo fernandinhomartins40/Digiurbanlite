@@ -1,5 +1,6 @@
 'use client'
 
+import { useParams } from 'next/navigation'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
@@ -8,6 +9,7 @@ import { IconPicker } from '@/components/ui/icon-picker'
 import { Info } from 'lucide-react'
 import { ServiceTagsField } from '@/components/admin/services/ServiceTagsField'
 import { ServiceFinalDocumentField } from '@/components/admin/services/ServiceFinalDocumentField'
+import { ServiceAssistModeField } from '@/components/admin/services/ServiceAssistModeField'
 
 interface Department {
   id: string
@@ -36,6 +38,8 @@ interface BasicInfoStepProps {
 }
 
 export function BasicInfoStep({ formData, departments, onChange, errors }: BasicInfoStepProps) {
+  // /admin/servicos/[id]/editar; no cadastro novo ainda não há serviço
+  const serviceId = useParams()?.id as string | undefined
   return (
     <div className="space-y-6">
       <div className="flex items-start gap-3 p-4 bg-blue-50 border border-blue-200 rounded-lg">
@@ -149,6 +153,10 @@ export function BasicInfoStep({ formData, departments, onChange, errors }: Basic
 
         <div className="md:col-span-2">
           <ServiceFinalDocumentField value={formData.finalDocumentTemplateId || null} onChange={onChange} />
+        </div>
+
+        <div className="md:col-span-2">
+          <ServiceAssistModeField serviceId={serviceId} />
         </div>
 
         <div className="space-y-2">
