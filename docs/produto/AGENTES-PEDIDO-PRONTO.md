@@ -277,15 +277,15 @@ Os agentes desta onda abrem a tela no navegador, com dados fictícios, em 360 px
 - **Plano:** seções 4.2, 5 e 9.
 - **Arquivos:** `frontend/app/cidadao/servicos/**`, `frontend/components/citizen/assist/**`, `frontend/hooks/useFormPrefill.ts`, `frontend/lib/form-prefill-mapper.ts`.
 
-- [ ] **C1.1** Caixa "O que você precisa?" na lista de serviços, levando ao serviço com as sugestões prontas, sem pôr dado pessoal no endereço da página.
-- [ ] **C1.2** Preencher com as sugestões e mostrar a origem de cada uma. O que a pessoa digitou nunca é sobrescrito.
-- [ ] **C1.3** Pedir a foto **antes** das perguntas que ela pode responder.
-- [ ] **C1.4** Mostrar primeiro só o que falta; o resto fica em "Conferir dados".
-- [ ] **C1.5** `CardPicker` para escolher a ficha e `SaveCardPrompt` depois do envio.
-- [ ] **C1.6** Matrícula: escolher o dependente já cadastrado e preencher localmente.
-- [ ] **C1.7** Denúncia anônima: sem ficha, sem assistente e sem gravação.
-- [ ] **C1.8** Remover do pré-preenchimento os `console.log` com dados do cidadão.
-- [ ] **C1.9** Enviar a medição: duração, campos digitados, sugeridos e corrigidos. Também em `MANUAL`, para a comparação.
+- [x] **C1.1** Caixa "O que você precisa?" na lista de serviços, levando ao serviço com as sugestões prontas, sem pôr dado pessoal no endereço da página.
+- [x] **C1.2** Preencher com as sugestões e mostrar a origem de cada uma. O que a pessoa digitou nunca é sobrescrito.
+- [x] **C1.3** Pedir a foto **antes** das perguntas que ela pode responder.
+- [x] **C1.4** Mostrar primeiro só o que falta; o resto fica em "Conferir dados".
+- [x] **C1.5** `CardPicker` para escolher a ficha e `SaveCardPrompt` depois do envio.
+- [x] **C1.6** Matrícula: escolher o dependente já cadastrado e preencher localmente.
+- [x] **C1.7** Denúncia anônima: sem ficha, sem assistente e sem gravação.
+- [x] **C1.8** Remover do pré-preenchimento os `console.log` com dados do cidadão.
+- [x] **C1.9** Enviar a medição: duração, campos digitados, sugeridos e corrigidos. Também em `MANUAL`, para a comparação.
 
 **Pronto quando:** serviço `MANUAL` funciona como antes e os três serviços do teste vão até o fim com a IA desligada.
 
@@ -295,14 +295,14 @@ Os agentes desta onda abrem a tela no navegador, com dados fictícios, em 360 px
 - **Plano:** seção 6.
 - **Arquivos:** `frontend/src/components/admin/protocol/**`, `frontend/components/admin/readiness/**`, `frontend/components/admin/workbench/**`.
 
-- [ ] **C2.1** Cartão no topo com situação, conferências, resumo, o que falta e próximo passo.
-- [ ] **C2.2** Cores e palavras de `frontend/lib/senses.ts`. Um só botão de destaque na tela.
-- [ ] **C2.3** "Pedir ao cidadão" abre a pendência que já existe, com o texto preenchido e editável.
-- [ ] **C2.4** Resposta sugerida editável. **Nunca envia sozinha.**
-- [ ] **C2.5** Avisar o que é sugestão do assistente e oferecer "Está certo" e "Corrigir".
-- [ ] **C2.6** Grupo "Prontos para decidir" na Mesa.
-- [ ] **C2.7** Sem cartão (`MANUAL`, preparo pendente ou falha), a tela fica como hoje.
-- [ ] **C2.8** Medir da abertura à decisão, sem contar a tela parada em segundo plano.
+- [x] **C2.1** Cartão no topo com situação, conferências, resumo, o que falta e próximo passo.
+- [x] **C2.2** Cores e palavras de `frontend/lib/senses.ts`. Um só botão de destaque na tela.
+- [x] **C2.3** "Pedir ao cidadão" abre a pendência que já existe, com o texto preenchido e editável.
+- [x] **C2.4** Resposta sugerida editável. **Nunca envia sozinha.**
+- [x] **C2.5** Avisar o que é sugestão do assistente e oferecer "Está certo" e "Corrigir".
+- [x] **C2.6** Grupo "Prontos para decidir" na Mesa.
+- [x] **C2.7** Sem cartão (`MANUAL`, preparo pendente ou falha), a tela fica como hoje.
+- [x] **C2.8** Medir da abertura à decisão, sem contar a tela parada em segundo plano.
 
 **Pronto quando:** dá para decidir um pedido completo sem trocar de aba.
 
@@ -312,12 +312,12 @@ Os agentes desta onda abrem a tela no navegador, com dados fictícios, em 360 px
 - **Plano:** seção 5.3.
 - **Arquivos:** `frontend/app/admin/balcao/**`, `frontend/components/admin/balcao/**`.
 
-- [ ] **C3.1** Campo "O que a pessoa precisa?" com as mesmas sugestões.
-- [ ] **C3.2** Foto do documento pela câmera ou por arquivo, preenchendo os campos.
-- [ ] **C3.3** Fichas só depois de identificar a pessoa, com registro de uso. Se faltar rota segura para isso, pedir ao orquestrador, sem usar a rota do cidadão.
-- [ ] **C3.4** Mostrar "Leia para a pessoa e confirme" antes de enviar.
-- [ ] **C3.5** Caminho manual sempre à vista.
-- [ ] **C3.6** Enviar a mesma medição do C1.
+- [x] **C3.1** Campo "O que a pessoa precisa?" com as mesmas sugestões.
+- [x] **C3.2** Foto do documento pela câmera ou por arquivo, preenchendo os campos.
+- [x] **C3.3** Fichas só depois de identificar a pessoa, com registro de uso. Se faltar rota segura para isso, pedir ao orquestrador, sem usar a rota do cidadão.
+- [x] **C3.4** Mostrar "Leia para a pessoa e confirme" antes de enviar.
+- [x] **C3.5** Caminho manual sempre à vista.
+- [x] **C3.6** Enviar a mesma medição do C1.
 
 **Pronto quando:** o atendimento atual segue igual para quem não usar a ajuda.
 
@@ -327,12 +327,12 @@ Os agentes desta onda abrem a tela no navegador, com dados fictícios, em 360 px
 - **Plano:** seções 3.7 e 6.3.
 - **Arquivos:** `frontend/app/admin/ia-creditos/**`, `frontend/components/admin/services/**`, `frontend/app/super-admin/ia/**`, `frontend/app/super-admin/privacidade/**`, `backend/src/routes/platform-privacy.routes.ts`, `backend/src/services/service-assist-mode.service.ts`, `backend/src/routes/service-assist-mode.routes.ts`.
 
-- [ ] **C4.1** Aba "O que foi enviado para a IA": quando, para quê, qual serviço de IA, quais campos e o que foi barrado, em linguagem simples.
-- [ ] **C4.2** Escolha do modo no cadastro do serviço: Manual, Assistido ou Pronto. "Pronto" bloqueado até cumprir a regra, com a explicação do que falta.
-- [ ] **C4.3** Rota própria para o modo, só ADMIN, que confere a regra também no servidor.
-- [ ] **C4.4** Trocar a caixa que desliga a máscara pelo aviso "Proteção sempre ligada".
-- [ ] **C4.5** Prazo de guarda dos recibos no painel de Privacidade.
-- [ ] **C4.6** Mostrar "Esta área não usa IA externa" nos serviços bloqueados.
+- [x] **C4.1** Aba "O que foi enviado para a IA": quando, para quê, qual serviço de IA, quais campos e o que foi barrado, em linguagem simples.
+- [x] **C4.2** Escolha do modo no cadastro do serviço: Manual, Assistido ou Pronto. "Pronto" bloqueado até cumprir a regra, com a explicação do que falta.
+- [x] **C4.3** Rota própria para o modo, só ADMIN, que confere a regra também no servidor.
+- [x] **C4.4** Trocar a caixa que desliga a máscara pelo aviso "Proteção sempre ligada".
+- [x] **C4.5** Prazo de guarda dos recibos no painel de Privacidade.
+- [x] **C4.6** Mostrar "Esta área não usa IA externa" nos serviços bloqueados.
 
 **Pronto quando:** não há como desligar a proteção nem forçar o modo `READY`.
 
