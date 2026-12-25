@@ -344,10 +344,7 @@ const FIELD_MAPPINGS: Record<string, (citizen: CitizenData) => any> = {
   // RENDA FAMILIAR - Todas as variações
   // ============================================================================
   'citizen_familyincome': (c) => c.familyIncome || '',
-  'rendafamiliar': (c) => {
-    console.log('🔍 [RENDA FAMILIAR PREFILL] Valor:', c.familyIncome);
-    return c.familyIncome || '';
-  },
+  'rendafamiliar': (c) => c.familyIncome || '',
   'renda_familiar': (c) => c.familyIncome || '',
   'familyincome': (c) => c.familyIncome || '',
   'family_income': (c) => c.familyIncome || '',
@@ -419,13 +416,7 @@ const FIELD_MAPPINGS: Record<string, (citizen: CitizenData) => any> = {
   // TELEFONE - Todas as variações
   // ============================================================================
   // IDs citizen_* (novos campos do cidadão) - ✅ COM MÁSCARA
-  'citizen_phone': (c) => {
-    console.log('🔍 [CITIZEN_PHONE DEBUG]', {
-      phone: c.phone,
-      formatted: formatValue(c.phone || '', 'phone')
-    });
-    return formatValue(c.phone || '', 'phone');
-  },
+  'citizen_phone': (c) => formatValue(c.phone || '', 'phone'),
 
   // IDs diretos - ✅ COM MÁSCARA
   'telefone': (c) => formatValue(c.phone || '', 'phone'),
@@ -622,16 +613,7 @@ export function prefillFormData(
     return initializeEmptyForm(fields);
   }
 
-  console.log('🔍 [PREFILL] Dados do cidadão:', {
-    name: citizenData.name,
-    phone: citizenData.phone,
-    birthDate: citizenData.birthDate
-  });
-
-  console.log('🔍 [PREFILL] Campos a preencher:', fields.map(f => ({ id: f.id, type: f.type })));
-
   const formData: Record<string, any> = {};
-  let prefilledCount = 0;
 
   fields.forEach(field => {
     // ============================================================================
@@ -644,8 +626,6 @@ export function prefillFormData(
     // Normalizar o ID do campo para lowercase e remover acentos
     const normalizedId = normalizeFieldId(field.id);
 
-    console.log(`🔍 [DEBUG PREFILL] Campo: "${field.id}" → normalizedId: "${normalizedId}"`);
-
     // Tentar encontrar mapeamento direto
     const mapper = FIELD_MAPPINGS[normalizedId];
 
@@ -653,28 +633,17 @@ export function prefillFormData(
       // Mapeamento encontrado - aplicar pré-preenchimento
       const value = mapper(citizenData);
 
-      console.log(`🔍 [DEBUG MAPPER] "${field.id}" → mapper found, value:`, value);
-
       // Apenas preencher se houver valor
       if (value !== undefined && value !== null && value !== '') {
         formData[field.id] = value;
-        prefilledCount++;
-
-        console.log(`✅ [FIELD FILLED] "${field.id}" → "${value}"`);
       } else {
         formData[field.id] = getDefaultValueForType(field.type);
-
-        console.log(`❌ [FIELD EMPTY] "${field.id}" - valor retornado: ${value}`);
       }
     } else {
       // Sem mapeamento - inicializar vazio
       formData[field.id] = getDefaultValueForType(field.type);
-
-      console.log(`⚠️ [NO MAPPER] "${field.id}" (normalized: "${normalizedId}")`);
     }
   });
-
-  console.log(`📊 [PREFILL] Total: ${prefilledCount}/${fields.length} campos preenchidos`);
 
   return formData;
 }

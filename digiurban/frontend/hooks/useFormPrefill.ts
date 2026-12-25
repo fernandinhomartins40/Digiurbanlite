@@ -36,6 +36,8 @@ interface UseFormPrefillOptions {
   fields: FormField[];
   onPrefillComplete?: (prefilledCount: number) => void;
   validateOnMount?: boolean;
+  /** denúncia anônima: preenche só os campos citizen_*, nunca as perguntas do serviço */
+  onlyCitizenFields?: boolean;
   citizenData?: any; // Permitir passar dados do cidadão externamente (para admin)
 }
 
@@ -52,6 +54,10 @@ interface UseFormPrefillReturn {
   isValid: boolean;
   outdatedFields: string[];
   refreshPrefill: () => void;
+  /** o cadastro já foi aplicado aos campos */
+  isReady: boolean;
+  /** campos preenchidos pelo cadastro na abertura (não muda quando a pessoa digita) */
+  profileFields: string[];
 }
 
 /**
@@ -70,7 +76,7 @@ interface UseFormPrefillReturn {
  * ```
  */
 export function useFormPrefill(options: UseFormPrefillOptions): UseFormPrefillReturn {
-  const { fields, onPrefillComplete, validateOnMount = true, citizenData } = options;
+  const { fields, onPrefillComplete, validateOnMount = true, citizenData, onlyCitizenFields = false } = options;
 
   // Usar citizenData se fornecido (para admin), caso contrário usar contexto (para cidadão)
   let contextCitizen = null;
@@ -85,23 +91,16 @@ export function useFormPrefill(options: UseFormPrefillOptions): UseFormPrefillRe
 
   const [formData, setFormData] = useState<Record<string, any>>({});
   const [isInitialized, setIsInitialized] = useState(false);
+  const [profileFields, setProfileFields] = useState<string[]>([]);
 
   // Inicializar formulário com dados pré-preenchidos
   useEffect(() => {
     if (!fields || fields.length === 0) {
-      console.log('⚠️ [HOOK] Sem campos para preencher');
       return;
     }
 
-    console.log('🔍 [HOOK] Inicializando formulário...', {
-      fieldsCount: fields.length,
-      hasCitizen: !!citizen,
-      citizenId: citizen?.id
-    });
-
     // Aguardar cidadão estar carregado antes de pré-preencher
     if (!citizen || !citizen.id) {
-      console.log('⏳ [HOOK] Aguardando dados do cidadão...');
       // Inicializar vazio enquanto aguarda
       const emptyData: Record<string, any> = {};
       fields.forEach(field => {
@@ -111,27 +110,24 @@ export function useFormPrefill(options: UseFormPrefillOptions): UseFormPrefillRe
       return;
     }
 
-    console.log('✅ [HOOK] Cidadão carregado, aplicando pré-preenchimento...', {
-      name: citizen.name,
-      email: citizen.email,
-      hasAddress: !!citizen.address,
-      hasPhone: !!citizen.phone
-    });
-
     const initialData = prefillFormData(fields, citizen);
+    if (onlyCitizenFields) {
+      const empty = prefillFormData(fields, null);
+      fields.forEach(({ id }) => {
+        if (!id.toLowerCase().startsWith('citizen_')) initialData[id] = empty[id];
+      });
+    }
 
-    console.log('📝 [HOOK] Dados pré-preenchidos:', initialData);
-
+    const prefilled = getPrefilledFields(fields, initialData);
     setFormData(initialData);
+    setProfileFields(prefilled);
     setIsInitialized(true);
 
     // Notificar callback sobre campos preenchidos
     if (onPrefillComplete) {
-      const prefilled = getPrefilledFields(fields, initialData);
-      console.log(`✅ [HOOK] ${prefilled.length} campos pré-preenchidos com sucesso`);
       onPrefillComplete(prefilled.length);
     }
-  }, [fields, citizen?.id]); // Reexecutar se os campos ou o cidadão mudarem
+  }, [fields, citizen?.id, onlyCitizenFields]); // Reexecutar se os campos ou o cidadão mudarem
 
   // Calcular campos pré-preenchidos (memoizado para performance)
   const prefilledFields = useMemo(() => {
@@ -193,7 +189,9 @@ export function useFormPrefill(options: UseFormPrefillOptions): UseFormPrefillRe
     hasPrefilledData,
     isValid: validation.isValid,
     outdatedFields: validation.outdatedFields,
-    refreshPrefill
+    refreshPrefill,
+    isReady: isInitialized,
+    profileFields
   };
 }
 

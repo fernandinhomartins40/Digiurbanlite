@@ -25,6 +25,7 @@ import { useCitizenServices, CitizenService } from '@/hooks/useCitizenServices';
 import { getDepartmentTheme, getCategoryColor } from '@/lib/department-colors';
 import { Badge } from '@/components/ui/badge';
 import { useLifeSituations, useServiceSearch } from '@/components/citizen/home/hooks';
+import { NeedBox } from '@/components/citizen/assist/NeedBox';
 
 export default function ServicosPage() {
   const router = useRouter();
@@ -240,6 +241,8 @@ export default function ServicosPage() {
             </p>
           </div>
         </div>
+
+        <NeedBox />
 
         {/* Busca */}
         <div className="relative">

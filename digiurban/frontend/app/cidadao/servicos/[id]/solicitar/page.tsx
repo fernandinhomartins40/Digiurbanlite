@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { CitizenLayout } from '@/components/citizen/CitizenLayout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -24,6 +24,18 @@ import { LocationPicker, type LocationData } from '@/components/common/LocationP
 import { getFullApiUrl } from '@/lib/api-config';
 import { DOCUMENT_CATALOG } from '@/shared/constants/required-documents';
 import { pickReusableDocument, type PersonalDocumentLite } from '@/components/citizen/protocol/reuse-documents';
+import { CardPicker } from '@/components/citizen/cards/CardPicker';
+import { SaveCardPrompt } from '@/components/citizen/cards/SaveCardPrompt';
+import type { CardDraft } from '@/components/citizen/cards/card-kinds';
+import { clearDraft, readDraft } from '@/components/citizen/assist/assist-draft';
+import { AssistedQuestions } from '@/components/citizen/assist/AssistedQuestions';
+import { DependentPicker } from '@/components/citizen/assist/DependentPicker';
+import { asksForChild } from '@/components/citizen/assist/dependents';
+import { allowsAnonymous, fieldProblem, photoAnswersFields, prepareFields, sameValue, showValue, toServer } from '@/components/citizen/assist/field-values';
+import { sendRequestMetric } from '@/components/citizen/assist/metrics';
+import { StoryInput } from '@/components/citizen/assist/StoryInput';
+import { ORIGIN_TEXT } from '@/components/citizen/assist/types';
+import { useAssist } from '@/components/citizen/assist/useAssist';
 
 interface Service {
   id: string;
@@ -40,6 +52,8 @@ interface Service {
   };
   serviceType: 'INFORMATIVO' | 'COM_DADOS';
   moduleType?: string;
+  /** MANUAL (padrão) = sem ajuda; ASSISTED e READY ajudam a preencher */
+  assistMode?: string;
   requiresDocuments?: boolean;
   requiredDocuments?: any[];
   formSchema?: {
@@ -56,8 +70,11 @@ interface Service {
   };
 }
 
-type StepKey = 'sobre' | 'local' | 'documentos' | 'conferir';
-const STEP_TITLE: Record<StepKey, string> = { sobre: 'Sobre o pedido', local: 'Onde é', documentos: 'Documentos', conferir: 'Conferir e enviar' };
+type StepKey = 'fotos' | 'sobre' | 'local' | 'documentos' | 'conferir';
+const STEP_TITLE: Record<StepKey, string> = { fotos: 'Fotos que já preenchem', sobre: 'Sobre o pedido', local: 'Onde é', documentos: 'Documentos', conferir: 'Conferir e enviar' };
+
+const docIdOf = (doc: any, index = 0): string => (typeof doc === 'string' ? doc : doc.id || doc.name || `doc-${index}`);
+const docNameOf = (doc: any): string => (typeof doc === 'string' ? doc : doc.name || '');
 
 // Mapeamento de moduleType para tipo de API de programas
 const MODULE_TO_API_TYPE: Record<string, string> = {
@@ -97,7 +114,8 @@ export default function SolicitarServicoPage() {
   const [uploadedFiles, setUploadedFiles] = useState<Record<string, File>>({});
   const [locationData, setLocationData] = useState<LocationData | null>(null);
   const [showLocation, setShowLocation] = useState(false);
-  const [step, setStep] = useState<StepKey>('sobre');
+  // null = primeiro passo do serviço
+  const [step, setStep] = useState<StepKey | null>(null);
   const [sent, setSent] = useState<{ id?: string; number?: string } | null>(null);
 
   // Determinar quais campos usar: do programa selecionado ou do serviço
@@ -105,7 +123,7 @@ export default function SolicitarServicoPage() {
   // extractFieldsFromSchema já inclui citizenFields automaticamente
   const activeFormFields = useMemo(() => {
     const schema = selectedProgram?.formSchema || service?.formSchema;
-    return extractFieldsFromSchema(schema);
+    return prepareFields(extractFieldsFromSchema(schema));
   }, [selectedProgram?.formSchema, service?.formSchema]);
 
   // Determinar se serviço requer geolocalização específica
@@ -115,6 +133,7 @@ export default function SolicitarServicoPage() {
       'VISTORIA_TECNICA_OBRAS',
       'DESOBSTRUCAO_BUEIRO',
       'SOLICITACAO_PODA',
+      'PODA_CANTEIRO',
       'APROVACAO_PROJETO_CONSTRUCAO',
       'SOLICITACAO_ILUMINACAO',
       'SOLICITACAO_SINALIZACAO',
@@ -137,21 +156,64 @@ export default function SolicitarServicoPage() {
     return service?.formSchema?.properties?.categoria && LOCATION_CATEGORIES.includes(service.formSchema.properties.categoria);
   }, [service?.moduleType, service?.formSchema]);
 
+  // denúncia que pode ser anônima: nada do cadastro entra nas perguntas
+  const anonymous = useMemo(() => !!service && allowsAnonymous(service, activeFormFields), [service, activeFormFields]);
+
   // Hook de pré-preenchimento (será inicializado depois que o serviço carregar)
   const {
     formData: customFormData,
     updateField,
-    prefilledMessage,
-    isFieldPrefilled,
     hasPrefilledData,
-    prefilledCount
-  } = useFormPrefill({
+    isReady,
+    profileFields
+  } = useFormPrefill({ fields: activeFormFields, onlyCitizenFields: anonymous });
+
+  // Pedido assistido: só com o serviço nesse modo. Denúncia que pode ser anônima e
+  // inscrição em programa ficam sempre no caminho manual
+  const assistOn =
+    !!service && (service.assistMode === 'ASSISTED' || service.assistMode === 'READY') && !anonymous && !(service.moduleType && MODULE_TO_API_TYPE[service.moduleType]);
+  const assist = useAssist({
+    serviceId,
+    citizenId: citizen?.id,
+    enabled: assistOn,
+    ready: !!service && !!citizen?.id && (isReady || activeFormFields.length === 0),
     fields: activeFormFields,
-    onPrefillComplete: (count) => {
-      if (count > 0) {
-      }
-    }
+    profileFields,
+    formData: customFormData,
+    updateField,
   });
+  // dados de criança: a família é escolhida no aparelho e não há caixa de relato
+  const forChild = assistOn && asksForChild(activeFormFields);
+  const [story, setStory] = useState('');
+  /** último relato enviado para a ajuda */
+  const [told, setTold] = useState('');
+  const [drafts, setDrafts] = useState<CardDraft[]>([]);
+  const startedAt = useRef(0);
+
+  // o que a pessoa escreveu na lista de serviços continua com ela aqui
+  const storyTaken = useRef(false);
+  useEffect(() => {
+    if (!service || !citizen?.id || storyTaken.current) return;
+    storyTaken.current = true;
+    startedAt.current = Date.now();
+    const draft = readDraft(serviceId, citizen.id);
+    if (!draft) return;
+    if (anonymous) return clearDraft();
+    startedAt.current = draft.startedAt || startedAt.current;
+    setStory(draft.text);
+    setTold(draft.text);
+    setDescription((current) => current || draft.text);
+  }, [service, citizen?.id, serviceId, anonymous]);
+
+  const tellStory = () => {
+    const text = story.trim();
+    setDescription((current) => (!current.trim() || current === told ? text : current));
+    setTold(text);
+    void assist.tell(text);
+  };
+  // o relato já entrou numa pergunta do serviço ("Descrição"): não vai repetido
+  const storyLanded = !!told && Object.values(assist.offers).some((list) => list.some((offer) => offer.origin === 'TEXT' && sameValue(offer.value, told)));
+  const extraText = storyLanded && description === told ? '' : description;
 
   useEffect(() => {
     loadService();
@@ -165,8 +227,8 @@ export default function SolicitarServicoPage() {
       // Garantir que requiredDocuments seja um array
       data.service.requiredDocuments = normalizeRequiredDocuments(data.service.requiredDocuments);
 
-
-      setService(data.service);
+      // o mesmo serviço carregado de novo não apaga as respostas
+      setService((current) => (current?.id === data.service.id ? current : data.service));
 
       // ✅ O pré-preenchimento será feito automaticamente pelo hook useFormPrefill
       // quando o service.formSchema.fields estiver disponível
@@ -188,6 +250,8 @@ export default function SolicitarServicoPage() {
       ...prev,
       [documentId]: file
     }));
+    const photo = photoDocs.find((doc) => docIdOf(doc) === documentId);
+    if (photo) void assist.readDocument(documentId, docNameOf(photo), file);
     toast.success(`Arquivo "${file.name}" adicionado`);
   };
 
@@ -212,30 +276,43 @@ export default function SolicitarServicoPage() {
       delete newFiles[documentId];
       return newFiles;
     });
+    assist.dropDocument(documentId);
     toast.info('Arquivo removido');
   };
 
+  const docsToSend: any[] = selectedProgram
+    ? normalizeRequiredDocuments(selectedProgram.requiredDocuments)
+    : service?.requiresDocuments
+      ? normalizeRequiredDocuments(service.requiredDocuments)
+      : [];
+  // na ajuda, a foto que responde perguntas vem antes delas
+  const ownFields = activeFormFields.filter((field) => !field.id.toLowerCase().startsWith('citizen_'));
+  const photoDocs = assistOn ? docsToSend.filter((doc) => photoAnswersFields(docNameOf(doc), ownFields)) : [];
+  const otherDocs = docsToSend.filter((doc) => !photoDocs.includes(doc));
+
   /** primeira coisa que falta, e em que passo ela fica */
-  const firstProblem = (): { step: StepKey; message: string } | null => {
+  const firstProblem = (skipPhotos = false): { step: StepKey; message: string } | null => {
     if (isProgramEnrollment && !selectedProgram) return { step: 'sobre', message: 'Escolha um programa' };
     const own = activeFormFields.some((field) => !field.id.toLowerCase().startsWith('citizen_'));
-    if (!description.trim() && !own) return { step: 'sobre', message: 'Conte o que você precisa' };
+    if (!extraText.trim() && !own) return { step: 'sobre', message: 'Conte o que você precisa' };
     for (const field of activeFormFields) {
-      if (field.required && !customFormData[field.id]) return { step: 'sobre', message: `Falta preencher: ${field.label}` };
+      // na ajuda, os dados do cadastro são só mostrados: o servidor já os tem
+      if (field.id.toLowerCase().startsWith('citizen_')) {
+        if (!assistOn && field.required && !customFormData[field.id]) return { step: 'sobre', message: `Falta preencher: ${field.label}` };
+        continue;
+      }
+      const message = fieldProblem(field, customFormData[field.id]);
+      if (message) return { step: 'sobre', message };
     }
     if (requiresSpecificLocation && !locationData) return { step: 'local', message: 'Marque no mapa onde é' };
     if (locationData && !locationData.confirmed && !locationData.isGPS) {
       return { step: requiresSpecificLocation ? 'local' : 'sobre', message: 'Toque no alfinete do mapa para confirmar o local' };
     }
-    const docs: any[] = selectedProgram?.requiredDocuments
-      ? normalizeRequiredDocuments(selectedProgram.requiredDocuments)
-      : service?.requiresDocuments && service?.requiredDocuments
-        ? normalizeRequiredDocuments(service.requiredDocuments)
-        : [];
-    for (const doc of docs) {
+    for (const [index, doc] of docsToSend.entries()) {
       const required = typeof doc === 'string' || doc.required;
-      const docId = typeof doc === 'string' ? doc : doc.id || doc.name;
-      if (required && !uploadedFiles[docId]) return { step: 'documentos', message: `Falta o documento: ${typeof doc === 'string' ? doc : doc.name}` };
+      const isPhoto = photoDocs.includes(doc);
+      if (skipPhotos && isPhoto) continue;
+      if (required && !uploadedFiles[docIdOf(doc, index)]) return { step: isPhoto ? 'fotos' : 'documentos', message: `Falta o documento: ${docNameOf(doc)}` };
     }
     return null;
   };
@@ -256,7 +333,7 @@ export default function SolicitarServicoPage() {
       // Preparar FormData para upload de arquivos
       const formData = new FormData();
       // o servidor exige descrição; quando o serviço tem perguntas próprias, ela é opcional para a pessoa
-      formData.append('description', description.trim() || `Pedido de ${service?.name || 'serviço'}`);
+      formData.append('description', extraText.trim() || `Pedido de ${service?.name || 'serviço'}`);
       formData.append('priority', '3');
 
       // ✅ FILTRAR: Remover campos citizen_* do customFormData
@@ -265,7 +342,10 @@ export default function SolicitarServicoPage() {
       const finalCustomFormData = Object.keys(customFormData)
         .filter(key => !key.toLowerCase().startsWith('citizen_'))
         .reduce((obj, key) => {
-          obj[key] = customFormData[key];
+          const field = activeFormFields.find((item) => item.id === key);
+          // resposta vazia não vai: o servidor recusaria "" num campo opcional com formato próprio
+          const value = field ? toServer(field, customFormData[key]) : customFormData[key];
+          if (value !== undefined) obj[key] = value;
           return obj;
         }, {} as Record<string, any>);
 
@@ -316,11 +396,13 @@ export default function SolicitarServicoPage() {
           const contentType = response.headers.get('content-type');
           if (contentType && contentType.includes('application/json')) {
             const errorData = await response.json();
-            errorMessage = errorData.error || errorData.message || errorMessage;
+            const names = (Array.isArray(errorData.details) ? errorData.details : [])
+              .map((detail: string) => activeFormFields.find((field) => String(detail).includes(`'${field.id}'`))?.label)
+              .filter(Boolean);
+            if (names.length) errorMessage = `Confira estas respostas: ${[...new Set(names)].join(', ')}`;
+            else if (response.status < 500) errorMessage = errorData.error || errorData.message || errorMessage;
           } else {
             // Resposta não é JSON (provavelmente HTML de erro)
-            const textResponse = await response.text();
-            console.error('Resposta de erro (não-JSON):', textResponse.substring(0, 200));
             errorMessage = 'Não foi possível enviar o pedido agora. Tente de novo em alguns minutos.';
           }
         } catch (parseError) {
@@ -334,6 +416,15 @@ export default function SolicitarServicoPage() {
 
       setSent({ id: data.protocol?.id, number: data.protocol?.number });
       window.scrollTo({ top: 0 });
+      clearDraft();
+
+      // daqui em diante o pedido já foi: nada pode virar erro para a pessoa
+      const { usedCards, ...numbers } = assist.summary();
+      if (!anonymous) sendRequestMetric({ serviceId, durationMs: Date.now() - startedAt.current, ...numbers });
+      if (assistOn) {
+        if (data.protocol?.id) usedCards.forEach((cardId) => void assist.cards.registerUse(cardId, data.protocol.id));
+        void assist.cards.findDrafts(finalCustomFormData).then(setDrafts);
+      }
     } catch (error) {
       console.error('Erro ao solicitar serviço:', error);
       toast.error(
@@ -383,20 +474,15 @@ export default function SolicitarServicoPage() {
   const informationOnly = service?.serviceSubtype === 'CONSULTA_PUBLICA' || service?.serviceSubtype === 'CONSULTA_AUTENTICADA';
   const tagBlocked = !!service?.requiredTag && myTagIds !== null && !myTagIds.includes(service.requiredTag.id);
   const showForm = !informationOnly && !tagBlocked && !levelBlocked && (!isProgramEnrollment || selectedProgram);
-  const docsToSend: any[] = selectedProgram
-    ? (Array.isArray(selectedProgram.requiredDocuments) ? selectedProgram.requiredDocuments : [])
-    : service.requiresDocuments && Array.isArray(service.requiredDocuments)
-      ? service.requiredDocuments
-      : [];
-
   // passos: só os que este serviço tem; serviço simples (só "sobre") envia direto
-  const middle: StepKey[] = [...(requiresSpecificLocation ? (['local'] as StepKey[]) : []), ...(docsToSend.length > 0 ? (['documentos'] as StepKey[]) : [])];
-  const steps: StepKey[] = middle.length > 0 ? ['sobre', ...middle, 'conferir'] : ['sobre'];
-  const stepIndex = Math.max(0, steps.indexOf(step));
+  const middle: StepKey[] = [...(requiresSpecificLocation ? (['local'] as StepKey[]) : []), ...(otherDocs.length > 0 ? (['documentos'] as StepKey[]) : [])];
+  const steps: StepKey[] = [...(photoDocs.length ? (['fotos'] as StepKey[]) : []), 'sobre', ...middle, ...(assistOn || middle.length > 0 ? (['conferir'] as StepKey[]) : [])];
+  const stepIndex = Math.max(0, step ? steps.indexOf(step) : 0);
   const current = steps[stepIndex];
   const isLast = stepIndex === steps.length - 1;
   const goNext = () => {
-    const problem = firstProblem();
+    // as fotos podem ficar para depois: só o envio cobra
+    const problem = firstProblem(true);
     if (problem && steps.indexOf(problem.step) <= stepIndex) {
       toast.error(problem.message);
       return;
@@ -404,7 +490,50 @@ export default function SolicitarServicoPage() {
     setStep(steps[stepIndex + 1]);
     window.scrollTo({ top: 0 });
   };
-  const answered = activeFormFields.filter((field) => !field.id.toLowerCase().startsWith('citizen_') && customFormData[field.id] !== undefined && customFormData[field.id] !== '');
+  const answered = activeFormFields.filter((field) => !field.id.toLowerCase().startsWith('citizen_') && customFormData[field.id] !== undefined && customFormData[field.id] !== '' && customFormData[field.id] !== 0);
+  const pendingPhotos = photoDocs.filter((doc) => typeof doc !== 'string' && doc.required && !uploadedFiles[docIdOf(doc)]);
+
+  const originOf = (fieldId: string): string | null => {
+    const offer = assist.offers[fieldId]?.find((item) => sameValue(item.value, customFormData[fieldId]));
+    return offer ? ORIGIN_TEXT[offer.origin] : null;
+  };
+  const renderDocument = (doc: any, index: number) => {
+    const docId = docIdOf(doc, index);
+    const reading = assist.reads[docId];
+    const code = typeof doc === 'string' ? undefined : doc.code;
+    const reusable = !uploadedFiles[docId] && typeof doc !== 'string'
+      ? pickReusableDocument(doc, (DOCUMENT_CATALOG as Record<string, { name: string }>)[code]?.name, myDocuments)
+      : null;
+    return (
+      <div key={docId} className="space-y-2">
+        <DocumentUpload
+          documentConfig={normalizeDocumentConfig(doc)}
+          value={uploadedFiles[docId] || null}
+          onChange={(file) => (file ? handleFileUpload(docId, file) : handleRemoveFile(docId))}
+        />
+        {reading && (
+          <p role="status" className="flex items-start gap-2 text-sm text-gray-700">
+            {reading.state === 'reading' && <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />}
+            {reading.state === 'done' && <CheckCircle className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />}
+            {reading.text}
+          </p>
+        )}
+        {reusable && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={reusingDocId === docId}
+            onClick={() => handleReuseDocument(docId, reusable)}
+            className="w-full"
+          >
+            {reusingDocId === docId ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileCheck className="mr-2 h-4 w-4" />}
+            Usar o que já enviei (enviado em {new Date(reusable.uploadedAt).toLocaleDateString('pt-BR')})
+          </Button>
+        )}
+      </div>
+    );
+  };
 
   if (sent) {
     return (
@@ -432,6 +561,7 @@ export default function SolicitarServicoPage() {
               <li>Quando ficar pronto, a resposta aparece em Meus pedidos.</li>
             </ol>
           </div>
+          <SaveCardPrompt drafts={drafts} onSave={assist.cards.saveDraft} />
           <div className="space-y-2">
             <Button size="lg" className="h-12 w-full text-base" onClick={() => router.push(sent.id ? `/cidadao/protocolos/${sent.id}` : '/cidadao/protocolos')}>
               Acompanhar o pedido
@@ -533,8 +663,41 @@ export default function SolicitarServicoPage() {
               </div>
             )}
 
+            {photoDocs.length > 0 && (
+              <div hidden={current !== 'fotos'} className="space-y-3">
+                <p className="text-sm text-gray-600">Com a foto, preenchemos parte do pedido para você. Sem ela agora? Toque em Continuar e envie no final.</p>
+                {photoDocs.map(renderDocument)}
+              </div>
+            )}
+
             <div hidden={current !== 'sobre'} className="space-y-5">
-            {hasPrefilledData && (
+            {assistOn && (
+              <>
+                {forChild ? (
+                  <DependentPicker selected={assist.dependentId} onChange={assist.selectDependent} />
+                ) : (
+                  <details className="rounded-2xl border p-4" open={assist.story.busy || !!assist.story.message || undefined}>
+                    <summary className="cursor-pointer text-sm font-medium text-gray-900">Prefere contar com as suas palavras?</summary>
+                    <div className="mt-3">
+                      <StoryInput
+                        title="O que está acontecendo?"
+                        hint="Preenchemos o que der com o que você escrever. Se preferir, vá direto às perguntas."
+                        placeholder="Ex.: onde fica e por que você precisa"
+                        action="Preencher para mim"
+                        variant="outline"
+                        value={story}
+                        onChange={setStory}
+                        onSend={tellStory}
+                        busy={assist.story.busy}
+                        message={assist.story.message}
+                      />
+                    </div>
+                  </details>
+                )}
+                <CardPicker options={assist.cards.options} selected={assist.selectedCards} onChange={assist.selectCard} onConfirm={assist.cards.confirmCard} disabled={submitting} />
+              </>
+            )}
+            {!assistOn && hasPrefilledData && (
               <p className="flex items-start gap-2 text-sm text-gray-600">
                 <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                 Já preenchemos o que temos do seu cadastro. Confira e complete o resto.
@@ -564,12 +727,22 @@ export default function SolicitarServicoPage() {
             )}
 
             {/* perguntas do serviço */}
-            {activeFormFields && activeFormFields.length > 0 && (
+            {assistOn && ownFields.length > 0 && <AssistedQuestions fields={activeFormFields} formData={customFormData} assist={assist} />}
+            {assistOn && (
+              <p className="flex items-start gap-2 text-sm text-gray-600">
+                <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                <span>
+                  Seu nome, contato e endereço vão junto, do seu cadastro.{' '}
+                  <button type="button" onClick={() => router.push('/cidadao/perfil')} className="font-medium text-blue-600 hover:underline">Ver meu cadastro</button>
+                </span>
+              </p>
+            )}
+            {!assistOn && activeFormFields.length > 0 && (
               <ServiceFormRenderer
                 fields={activeFormFields}
                 formData={customFormData}
-                onChange={updateField}
-                isFieldPrefilled={isFieldPrefilled}
+                onChange={assist.answer}
+                isFieldPrefilled={(fieldId) => profileFields.includes(fieldId) && !assist.touched.has(fieldId)}
                 title={selectedProgram ? 'Mais informações' : 'Sobre o pedido'}
               />
             )}
@@ -582,7 +755,7 @@ export default function SolicitarServicoPage() {
               <Textarea
                 id="description"
                 placeholder={hasOwnQuestions ? 'Algum detalhe que ajude a equipe' : 'Ex.: onde fica, desde quando acontece, o que você precisa'}
-                value={description}
+                value={extraText}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={hasOwnQuestions ? 3 : 5}
                 className="resize-none"
@@ -607,59 +780,40 @@ export default function SolicitarServicoPage() {
             )}
 
             {/* documentos */}
-            {docsToSend.length > 0 && (
+            {otherDocs.length > 0 && (
               <div hidden={current !== 'documentos'} className="space-y-3">
                 <div>
                   <h3 className="font-medium text-gray-900">Documentos</h3>
                   <p className="text-sm text-gray-500">Foto ou arquivo de cada um.</p>
                 </div>
-                {docsToSend.map((doc: any, index: number) => {
-                  const docId = typeof doc === 'string' ? doc : doc.id || doc.name || `doc-${index}`;
-                  const code = typeof doc === 'string' ? undefined : doc.code;
-                  const reusable = !uploadedFiles[docId] && typeof doc !== 'string'
-                    ? pickReusableDocument(doc, (DOCUMENT_CATALOG as Record<string, { name: string }>)[code]?.name, myDocuments)
-                    : null;
-                  return (
-                    <div key={docId} className="space-y-2">
-                      <DocumentUpload
-                        documentConfig={normalizeDocumentConfig(doc)}
-                        value={uploadedFiles[docId] || null}
-                        onChange={(file) => (file ? handleFileUpload(docId, file) : handleRemoveFile(docId))}
-                      />
-                      {reusable && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={reusingDocId === docId}
-                          onClick={() => handleReuseDocument(docId, reusable)}
-                          className="w-full"
-                        >
-                          {reusingDocId === docId ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileCheck className="mr-2 h-4 w-4" />}
-                          Usar o que já enviei (enviado em {new Date(reusable.uploadedAt).toLocaleDateString('pt-BR')})
-                        </Button>
-                      )}
-                    </div>
-                  );
-                })}
+                {otherDocs.map(renderDocument)}
               </div>
             )}
 
             {/* conferir: o que vai ser enviado, antes de enviar */}
             {current === 'conferir' && (
+              <>
+              {pendingPhotos.length > 0 && (
+                <div className="rounded-xl border p-4 text-sm">
+                  <p className="font-medium text-gray-900">Falta enviar</p>
+                  <p className="mt-1 text-gray-700">{pendingPhotos.map(docNameOf).join(', ')}</p>
+                  <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => setStep('fotos')}>Enviar agora</Button>
+                </div>
+              )}
               <dl className="divide-y rounded-xl border text-sm">
                 {answered.map((field) => (
                   <div key={field.id} className="flex justify-between gap-4 px-4 py-2.5">
                     <dt className="text-gray-500">{field.label}</dt>
-                    <dd className="text-right font-medium text-gray-900">
-                      {Array.isArray(customFormData[field.id]) ? customFormData[field.id].join(', ') : typeof customFormData[field.id] === 'boolean' ? (customFormData[field.id] ? 'Sim' : 'Não') : String(customFormData[field.id])}
+                    <dd className="min-w-0 break-words text-right font-medium text-gray-900">
+                      {showValue(field, customFormData[field.id])}
+                      {assistOn && originOf(field.id) && <span className="block text-xs font-normal text-gray-600">Veio {originOf(field.id)}</span>}
                     </dd>
                   </div>
                 ))}
-                {description.trim() && (
+                {extraText.trim() && (
                   <div className="px-4 py-2.5">
                     <dt className="text-gray-500">O que você escreveu</dt>
-                    <dd className="mt-1 whitespace-pre-line text-gray-900">{description.trim()}</dd>
+                    <dd className="mt-1 whitespace-pre-line text-gray-900">{extraText.trim()}</dd>
                   </div>
                 )}
                 {locationData && (
@@ -675,16 +829,18 @@ export default function SolicitarServicoPage() {
                   </div>
                 )}
               </dl>
+              </>
             )}
 
             <div className="space-y-2 border-t pt-5">
+              {/* key: sem ela o botão "Continuar" vira "Enviar" no meio do toque e o pedido sai sem conferir */}
               {isLast ? (
-                <Button type="submit" size="lg" disabled={submitting} className="h-12 w-full text-base">
+                <Button key="enviar" type="submit" size="lg" disabled={submitting} className="h-12 w-full text-base">
                   {submitting ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Send className="mr-2 h-5 w-5" />}
                   {submitting ? 'Enviando...' : 'Enviar pedido'}
                 </Button>
               ) : (
-                <Button type="button" size="lg" onClick={goNext} className="h-12 w-full text-base">
+                <Button key="continuar" type="button" size="lg" onClick={goNext} className="h-12 w-full text-base">
                   Continuar
                 </Button>
               )}
