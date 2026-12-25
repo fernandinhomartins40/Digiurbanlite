@@ -90,6 +90,10 @@ app.use(
     maxAge: 86400 // Cache preflight por 24h
   })
 );
+// O código da senha nunca sai em resposta nenhuma
+import { withoutPasswordHash } from './utils/json-response-guard';
+app.set('json replacer', withoutPasswordHash);
+
 // Rate limiting global — 100 req/min por IP (rotas de auth têm limites próprios mais restritos)
 app.use('/api', apiRateLimiter);
 

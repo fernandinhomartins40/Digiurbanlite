@@ -31,6 +31,9 @@ export const sanitizeForLog = (data: any): any => {
     'secret',
     'apiKey',
     'privateKey',
+    'rg',
+    'motherName',
+    'familyIncome',
   ];
 
   // Percorrer todos os campos
@@ -84,7 +87,7 @@ export const sanitizeForLog = (data: any): any => {
     }
 
     // Remover campos sensíveis genéricos
-    if (sensitiveFields.includes(lowerKey)) {
+    if (sensitiveFields.some((field) => field.toLowerCase() === lowerKey)) {
       sanitized[key] = '[REDACTED]';
       continue;
     }
