@@ -17,6 +17,7 @@ export default function AnalisesLayout({ children }: { children: React.ReactNode
         tabs={[
           { href: '/admin/analytics', label: 'Painel', minRole: 'COORDINATOR' },
           { href: '/admin/relatorios', label: 'Relatórios', permissions: ['reports:department', 'reports:full'] },
+          { href: '/admin/resultado-assistente', label: 'Resultado do assistente', minRole: 'COORDINATOR' },
           { href: '/admin/ia', label: 'Assistente de IA', minRole: 'ADMIN' },
         ]}
       />

@@ -190,7 +190,13 @@ export function getAdminMainNavigation(stats?: AdminNavStats): AdminNavSection[]
       defaultCollapsed: false,
       items: [
         // Painel · Relatórios · Assistente de IA (abas dentro da página)
-        { title: 'Análises e relatórios', href: '/admin/analytics', icon: BarChart3, minRole: 'COORDINATOR' },
+        {
+          title: 'Análises e relatórios',
+          href: '/admin/analytics',
+          icon: BarChart3,
+          minRole: 'COORDINATOR',
+          children: [{ title: 'Resultado do assistente', href: '/admin/resultado-assistente' }],
+        },
       ],
     },
 
@@ -310,7 +316,7 @@ export function canSeeSecretaria(
 const SECTION_TAB_PATHS: Record<string, string[]> = {
   '/admin/servicos': ['/admin/gerenciamento-servicos'],
   '/admin/meus-documentos': ['/admin/assinaturas-digitais', '/admin/templates-documentos', '/admin/certificados-digitais'],
-  '/admin/analytics': ['/admin/relatorios', '/admin/ia'],
+  '/admin/analytics': ['/admin/relatorios', '/admin/ia', '/admin/resultado-assistente'],
 };
 
 export function isNavItemActive(pathname: string, href: string) {

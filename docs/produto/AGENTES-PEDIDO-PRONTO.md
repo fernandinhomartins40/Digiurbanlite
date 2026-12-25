@@ -347,11 +347,11 @@ Os agentes desta onda abrem a tela no navegador, com dados fictícios, em 360 px
 - **Plano:** seções 8.3 e 8.4.
 - **Arquivos:** `backend/src/services/assist-report/**`, `backend/src/routes/assist-report.routes.ts`, `frontend/app/admin/resultado-assistente/**`, testes próprios.
 
-- [ ] **D1.1** Comparar `MANUAL` e `ASSISTED` por serviço: tempo, campos digitados, devoluções e aceitação. Usar a mediana.
-- [ ] **D1.2** Mostrar a quantidade de pedidos e, abaixo de 30, "ainda é pouco para concluir".
-- [ ] **D1.3** Mostrar créditos de IA por pedido preparado.
-- [ ] **D1.4** Exportar CSV com BOM, só com números agregados.
-- [ ] **D1.5** Pedir ao orquestrador o item de menu, como tela de dentro de Gestão.
+- [x] **D1.1** Comparar `MANUAL` e `ASSISTED` por serviço: tempo, campos digitados, devoluções e aceitação. Usar a mediana.
+- [x] **D1.2** Mostrar a quantidade de pedidos e, abaixo de 30, "ainda é pouco para concluir".
+- [x] **D1.3** Mostrar créditos de IA por pedido preparado.
+- [x] **D1.4** Exportar CSV com BOM, só com números agregados.
+- [x] **D1.5** Pedir ao orquestrador o item de menu, como tela de dentro de Gestão.
 
 **Pronto quando:** nenhum número aparece sem a quantidade que o sustenta.
 
