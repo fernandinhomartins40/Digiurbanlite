@@ -1133,11 +1133,10 @@ model ProtocolSimplified {
   generatedCategories     CitizenCategoryAssignment[]      @relation("ProtocolGeneratedCategories")
   categoryProtocolHistory CitizenCategoryProtocolHistory[] @relation("CategoryProtocolHistory")
   centralCalendarEvents   CentralCalendarEvent[]
+  // Cartão "pronto para decidir"
+  readiness               ProtocolReadiness?
 
   @@unique([tenantId, number])
-  // Cartão "pronto para decidir"
-  readiness ProtocolReadiness?
-
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([status])
@@ -11394,21 +11393,26 @@ model AiTenantWallet {
 /// Prazo de guarda das conversas (LGPD) — configurado no Super-admin, vale para a plataforma.
 /// Conversas ligadas a protocolo seguem o protocolo (registro administrativo) e não entram aqui.
 model PrivacyRetentionSettings {
-  id                     String    @id @default("singleton")
-  enabled                Boolean   @default(false)
-  botChatDays            Int       @default(365) // conversas com o DigiBot
-  humanChatDays          Int       @default(730) // conversas cidadão × servidor sem protocolo
-  assistantDays          Int       @default(180) // Assistente de IA dos servidores
+  id                        String    @id @default("singleton")
+  enabled                   Boolean   @default(false)
+  botChatDays               Int       @default(365) // conversas com o DigiBot
+  humanChatDays             Int       @default(730) // conversas cidadão × servidor sem protocolo
+  assistantDays             Int       @default(180) // Assistente de IA dos servidores
   // Biometria facial (sempre ativo: minimização de dado sensível, LGPD art. 6º III)
-  faceUnmatchedImageDays Int       @default(7) // foto de quem a câmera NÃO reconheceu
-  faceEventImageDays     Int       @default(90) // foto dos registros de entrada/saída reconhecidos
-  faceEventDays          Int       @default(365) // o registro de passagem em si
-  faceLastRunAt          DateTime?
-  faceLastRunSummary     Json?
-  aiReceiptDays          Int       @default(365) // recibos do que foi enviado à IA (sem conteúdo)
-  lastRunAt              DateTime?
-  lastRunSummary         Json?
-  updatedAt              DateTime  @updatedAt
+  faceUnmatchedImageDays    Int       @default(7) // foto de quem a câmera NÃO reconheceu
+  faceEventImageDays        Int       @default(90) // foto dos registros de entrada/saída reconhecidos
+  faceEventDays             Int       @default(365) // o registro de passagem em si
+  faceLastRunAt             DateTime?
+  faceLastRunSummary        Json?
+  aiReceiptDays             Int       @default(365) // recibos do que foi enviado à IA (sem conteúdo)
+  // Cifra de RG, nome da mãe e renda: tudo desligado até o dono ligar (docs/CIFRA-DADOS-CIDADAO.md)
+  fieldCipherWrite          Boolean   @default(false) // cifrar o que for gravado
+  fieldCipherConvert        Boolean   @default(false) // rotina que cifra os registros antigos
+  fieldCipherLastRunAt      DateTime?
+  fieldCipherLastRunSummary Json?
+  lastRunAt                 DateTime?
+  lastRunSummary            Json?
+  updatedAt                 DateTime  @updatedAt
 
   @@map("privacy_retention_settings")
 }
@@ -12423,17 +12427,17 @@ model InscricaoCurso {
 
 /// Feiras e Mercados — boxes, bancas e pontos de feira ou mercado municipal
 model EspacoComercial {
-  id               String    @id @default(cuid())
+  id               String   @id @default(cuid())
   tenantId         String?
-  departmentCode   String    @default("SERVICOS_PUBLICOS")
+  departmentCode   String   @default("SERVICOS_PUBLICOS")
   local            String
   identificacao    String
-  tipo             String    @default("BOX") // BOX | BANCA | QUIOSQUE | PONTO
+  tipo             String   @default("BOX") // BOX | BANCA | QUIOSQUE | PONTO
   diaFuncionamento String?
-  status           String    @default("LIVRE") // LIVRE | OCUPADO | INATIVO
+  status           String   @default("LIVRE") // LIVRE | OCUPADO | INATIVO
   observacoes      String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   permissoes PermissaoUsoEspaco[]
 
@@ -12575,21 +12579,21 @@ model PedidoInsumoAgricola {
 
 /// Pesquisa de preços de um objeto (avulsa ou ligada a um processo interno)
 model PriceResearch {
-  id            String    @id @default(cuid())
+  id            String   @id @default(cuid())
   tenantId      String?
   title         String
   processId     String?
-  status        String    @default("RASCUNHO") // RASCUNHO | CONCLUIDA
-  method        String    @default("MEDIANA") // MEDIANA | MEDIA | MENOR
-  applyIpca     Boolean   @default(true)
+  status        String   @default("RASCUNHO") // RASCUNHO | CONCLUIDA
+  method        String   @default("MEDIANA") // MEDIANA | MEDIA | MENOR
+  applyIpca     Boolean  @default(true)
   uf            String? // UF usada no PNCP (padrão: a do município)
-  nationwide    Boolean   @default(false) // PNCP no Brasil todo
-  notes         String?   @db.Text
+  nationwide    Boolean  @default(false) // PNCP no Brasil todo
+  notes         String?  @db.Text
   documentId    String? // último documento gerado no processo
   createdById   String
   createdByName String
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   items PriceResearchItem[]
 
@@ -12691,11 +12695,11 @@ model PriceCatalogEntry {
 
 /// Banco de Preços em Saúde (arquivos anuais do Ministério da Saúde, plataforma)
 model PriceBpsEntry {
-  id           String   @id // co_seq_bps
+  id           String    @id // co_seq_bps
   year         Int
   catmat       Int?
   pdmCode      Int?
-  description  String   @db.Text
+  description  String    @db.Text
   uf           String?
   sphere       String?
   institution  String?
