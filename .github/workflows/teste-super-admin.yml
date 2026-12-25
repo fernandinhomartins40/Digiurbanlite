@@ -1,0 +1,68 @@
+name: Teste super admin (temporario, nao publica)
+'on':
+  push:
+    branches:
+    - feat/fuse-super-admin
+permissions:
+  contents: read
+env:
+  REGISTRY: ghcr.io
+  OWNER: fernandinhomartins40
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: 'digiurban/backend/package-lock.json
+
+          ultrazend-messages-server/package-lock.json
+
+          ultrazend-face-server/package-lock.json
+
+          '
+    - name: Backend - testes unitarios
+      working-directory: digiurban/backend
+      run: 'npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+
+        npx prisma generate
+
+        # src/lib/redis.ts conecta ao importar e o ioredis tenta de novo para
+
+        # sempre quando não há Redis (caso do runner): os 292 testes passam,
+
+        # mas o jest não saía. --forceExit encerra ao fim dos testes.
+
+        npx jest __tests__/unit --ci --forceExit
+
+        '
+    - name: Backend - tipos
+      if: always()
+      working-directory: digiurban/backend
+      run: npx tsc --noEmit
+    - name: Servidor do bot - testes
+      working-directory: ultrazend-messages-server
+      run: 'npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+
+        npx prisma generate
+
+        npx jest --ci
+
+        '
+    - name: Deploy - rollback automatico
+      run: bash scripts/testes/vps-deploy-rollback.test.sh
+    - name: Biometria - regras de decisao e tipos
+      working-directory: ultrazend-face-server
+      run: 'npm install --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+
+        npx prisma generate
+
+        npx tsc --noEmit
+
+        npm test
+
+        '
