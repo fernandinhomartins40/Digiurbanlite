@@ -204,7 +204,7 @@ async function matricula(protocol: PortalProtocol) {
     descricaoNecessidade: field(data, 'descricaoNecessidades'),
     observacoes: observacoes || undefined,
   });
-  logger.info(`[portal→app] ${protocol.number || protocol.id} → inscrição de matrícula (${nomeAluno || 'aluno'})`);
+  logger.info(`[portal→app] ${protocol.number || protocol.id} → inscrição de matrícula`);
 }
 
 async function transporteEscolar(protocol: PortalProtocol) {

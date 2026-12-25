@@ -151,8 +151,6 @@ export class GeocodingService {
       if (addressObj.cep) params.postalcode = addressObj.cep
       params.country = 'Brasil'
 
-      console.log(`  🔍 Busca estruturada: ${JSON.stringify(params)}`)
-
       const response = await axios.get<NominatimResponse[]>(this.NOMINATIM_URL, {
         params,
         headers: {
@@ -179,7 +177,7 @@ export class GeocodingService {
 
       return null
     } catch (error) {
-      console.error('Erro ao geocodificar estruturado:', error)
+      console.error('Erro ao geocodificar estruturado:', (error as any)?.code || (error as any)?.name || 'erro')
       return null
     }
   }
@@ -240,7 +238,7 @@ export class GeocodingService {
 
       return null
     } catch (error) {
-      console.error('Erro ao geocodificar com Nominatim:', error)
+      console.error('Erro ao geocodificar com Nominatim:', (error as any)?.code || (error as any)?.name || 'erro')
       return null
     }
   }
@@ -277,7 +275,7 @@ export class GeocodingService {
 
       return null
     } catch (error) {
-      console.error('Erro ao geocodificar com Geoapify:', error)
+      console.error('Erro ao geocodificar com Geoapify:', (error as any)?.code || (error as any)?.name || 'erro')
       return null
     }
   }
@@ -354,7 +352,7 @@ export class GeocodingService {
     // Tentar Nominatim primeiro
     const nominatimResult = await this.geocodeWithNominatim(cleanAddress)
     if (nominatimResult) {
-      console.log(`✅ Geocodificado com Nominatim: ${nominatimResult.latitude}, ${nominatimResult.longitude}`)
+      console.log(`✅ Geocodificado com Nominatim`)
       return nominatimResult
     }
 
@@ -363,7 +361,7 @@ export class GeocodingService {
     // Fallback para Geoapify
     const geoapifyResult = await this.geocodeWithGeoapify(cleanAddress)
     if (geoapifyResult) {
-      console.log(`✅ Geocodificado com Geoapify: ${geoapifyResult.latitude}, ${geoapifyResult.longitude}`)
+      console.log(`✅ Geocodificado com Geoapify`)
       return geoapifyResult
     }
 

@@ -235,7 +235,7 @@ export class GeolocationService {
         const geoResult = await GeocodingService.geocodeAddress(addressJson);
 
         if (geoResult && GeocodingService.isValidBrazilCoordinates(geoResult.latitude, geoResult.longitude)) {
-          console.log(`✅ [Geolocation] Endereço geocodificado com sucesso: ${geoResult.latitude}, ${geoResult.longitude} (${geoResult.provider})`);
+          console.log(`✅ [Geolocation] Endereço geocodificado com sucesso (${geoResult.provider})`);
           return {
             latitude: geoResult.latitude,
             longitude: geoResult.longitude,
@@ -248,7 +248,7 @@ export class GeolocationService {
           console.log(`⚠️ [Geolocation] Não foi possível geocodificar o endereço, retornando apenas texto`);
         }
       } catch (error) {
-        console.error(`❌ [Geolocation] Erro ao geocodificar endereço:`, error);
+        console.error(`❌ [Geolocation] Erro ao geocodificar endereço:`, (error as any)?.code || (error as any)?.name || 'erro');
       }
 
       // Fallback: retornar apenas endereço textual sem coordenadas
@@ -259,7 +259,7 @@ export class GeolocationService {
         source: 'citizen_address'
       };
     } catch (error) {
-      console.error('❌ [Geolocation] Erro ao buscar endereço do cidadão:', error);
+      console.error('❌ [Geolocation] Erro ao buscar endereço do cidadão:', (error as any)?.code || (error as any)?.name || 'erro');
       return {
         latitude: null,
         longitude: null,
