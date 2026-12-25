@@ -683,6 +683,9 @@ model Citizen {
   faceEventsAsStudent     FaceRecognitionEvent[]   @relation("FaceEventStudent")
   faceEventsAsGuardian    FaceRecognitionEvent[]   @relation("FaceEventGuardian")
 
+  // Meus dados: fichas reutilizáveis nos pedidos (conteúdo cifrado)
+  dataCards CitizenDataCard[]
+
   @@unique([tenantId, cpf]) // Fase 2 (conversão): mesmo CPF pode existir em municípios diferentes
   @@unique([tenantId, personId]) // mesma Person (CPF global) por município
   @@index([tenantId])
@@ -1022,6 +1025,9 @@ model ServiceSimplified {
   // Só quem tem esta etiqueta (CitizenCategory.id) pode pedir pelo portal/assistente
   requiredTagId String?
 
+  // Ajuda no pedido (docs/produto/PLANO-PEDIDO-PRONTO.md): MANUAL | ASSISTED | READY
+  assistMode String @default("MANUAL")
+
   allowMultipleActiveProtocols Boolean @default(true) // Permite múltiplos protocolos ativos do mesmo serviço por cidadão
   uniquenessScope              String? // 'CITIZEN' | 'CUSTOM' | 'CITIZEN_PER_FIELD'
   uniquenessRules              Json? // Regras JSON para validação (estrutura varia por scope)
@@ -1129,6 +1135,9 @@ model ProtocolSimplified {
   centralCalendarEvents   CentralCalendarEvent[]
 
   @@unique([tenantId, number])
+  // Cartão "pronto para decidir"
+  readiness ProtocolReadiness?
+
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([status])
@@ -11396,6 +11405,7 @@ model PrivacyRetentionSettings {
   faceEventDays          Int       @default(365) // o registro de passagem em si
   faceLastRunAt          DateTime?
   faceLastRunSummary     Json?
+  aiReceiptDays          Int       @default(365) // recibos do que foi enviado à IA (sem conteúdo)
   lastRunAt              DateTime?
   lastRunSummary         Json?
   updatedAt              DateTime  @updatedAt
@@ -12714,4 +12724,96 @@ model PriceSourceCache {
 
   @@index([expiresAt])
   @@map("price_source_cache")
+}
+
+/// Recibo de cada envio à IA: o que saiu, para quê e para quem. NUNCA guarda o conteúdo.
+model AiEgressReceipt {
+  id             String   @id @default(cuid())
+  tenantId       String?
+  purpose        String // finalidade registrada (services/ai-protection/digiurban/purposes.ts)
+  level          Int // 1 estrutura | 2 ficha com códigos | 3 texto filtrado
+  source         String // bot | admin | citizen | api | platform
+  departmentCode String?
+  provider       String?
+  modelId        String?
+  fields         Json? // [{ key, rule }] — só nomes
+  maskedCounts   Json? // { PESSOA: 1, CPF: 2 }
+  blocked        Json? // nomes dos campos barrados
+  inputTokens    Int      @default(0)
+  outputTokens   Int      @default(0)
+  outcome        String   @default("PENDING") // PENDING | OK | FAILED | BLOCKED
+  // sem relação de propósito: o recibo fica quando a conta é excluída (o vínculo é apagado)
+  protocolId     String?
+  citizenId      String?
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@index([citizenId])
+  @@index([protocolId])
+  @@map("ai_egress_receipts")
+}
+
+/// Ficha reutilizável do cidadão (imóvel, veículo, negócio). Conteúdo sempre cifrado.
+model CitizenDataCard {
+  id            String   @id @default(cuid())
+  tenantId      String?
+  citizenId     String
+  kind          String // IMOVEL | VEICULO | NEGOCIO
+  label         String // nome que a pessoa deu ("Minha loja")
+  dataEncrypted String
+  source        String   @default("CITIZEN") // CITIZEN | DOCUMENT | STAFF
+  confirmedAt   DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  citizen Citizen @relation(fields: [citizenId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([citizenId, kind])
+  @@map("citizen_data_cards")
+}
+
+/// Cartão "pronto para decidir": conferência do pedido (regras locais) e textos sugeridos
+model ProtocolReadiness {
+  id             String    @id @default(cuid())
+  tenantId       String?
+  protocolId     String    @unique
+  status         String // READY | MISSING | REVIEW
+  checks         Json // ReadinessCheck[]
+  summary        String?
+  nextStep       String?
+  suggestedReply String?
+  usedAi         Boolean   @default(false)
+  inputHash      String
+  feedback       String? // ACCEPTED | CORRECTED
+  feedbackById   String?
+  feedbackAt     DateTime?
+  generatedAt    DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  protocol ProtocolSimplified @relation(fields: [protocolId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@map("protocol_readiness")
+}
+
+/// Medição do ganho (tempo, campos digitados). Sem identificar pessoa nem pedido.
+model AssistMetricEvent {
+  id              String   @id @default(cuid())
+  tenantId        String?
+  event           String
+  mode            String? // MANUAL | ASSISTED | READY no momento do evento
+  serviceId       String?
+  durationMs      Int?
+  fieldsTotal     Int?
+  fieldsTyped     Int?
+  fieldsSuggested Int?
+  fieldsCorrected Int?
+  createdAt       DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([tenantId, serviceId, createdAt])
+  @@map("assist_metric_events")
 }

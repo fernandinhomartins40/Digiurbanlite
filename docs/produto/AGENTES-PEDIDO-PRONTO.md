@@ -80,14 +80,14 @@ Copie no começo de cada briefing, seguido do bloco do agente:
 
 ## Onda 0: orquestrador
 
-- [ ] **0.1** Rodar e guardar a linha de base: tipos do backend e do frontend, testes do backend e do bot.
-- [ ] **0.2** Criar no `schema.prisma` os itens da seção 7 do plano, com `tenantId String?` e índices, relações com `onDelete` adequado e `@@map` em snake_case.
-- [ ] **0.3** Escrever a migration, só com acréscimos. Revisar o SQL: nenhum `DROP`, nenhum `NOT NULL` sem padrão. Conferir como as migrations recentes tratam o RLS e seguir igual.
-- [ ] **0.4** Rodar `npx prisma validate` e `npx prisma generate`.
-- [ ] **0.5** Criar `digiurban/backend/src/services/ai-protection/core/types.ts` com o contrato da seção 7.
-- [ ] **0.6** Criar `digiurban/backend/src/services/readiness/types.ts` com `ReadinessStatus = 'READY' | 'MISSING' | 'REVIEW'` e `ReadinessCheck = { code; label; result: 'OK' | 'MISSING' | 'WARN'; detail? }`.
-- [ ] **0.7** Criar `digiurban/backend/src/services/assist/types.ts` com `FieldSuggestion = { fieldId; value; origin: 'PROFILE' | 'CARD' | 'DOCUMENT' | 'TEXT'; confidence: 'HIGH' | 'LOW' }`.
-- [ ] **0.8** Commit e push.
+- [x] **0.1** Rodar e guardar a linha de base: tipos do backend e do frontend, testes do backend e do bot.
+- [x] **0.2** Criar no `schema.prisma` os itens da seção 7 do plano, com `tenantId String?` e índices, relações com `onDelete` adequado e `@@map` em snake_case.
+- [x] **0.3** Escrever a migration, só com acréscimos. Revisar o SQL: nenhum `DROP`, nenhum `NOT NULL` sem padrão. Conferir como as migrations recentes tratam o RLS e seguir igual.
+- [x] **0.4** Rodar `npx prisma validate` e `npx prisma generate`.
+- [x] **0.5** Criar `digiurban/backend/src/services/ai-protection/core/types.ts` com o contrato da seção 7.
+- [x] **0.6** Criar `digiurban/backend/src/services/readiness/types.ts` com `ReadinessStatus = 'READY' | 'MISSING' | 'REVIEW'` e `ReadinessCheck = { code; label; result: 'OK' | 'MISSING' | 'WARN'; detail? }`.
+- [x] **0.7** Criar `digiurban/backend/src/services/assist/types.ts` com `FieldSuggestion = { fieldId; value; origin: 'PROFILE' | 'CARD' | 'DOCUMENT' | 'TEXT'; confidence: 'HIGH' | 'LOW' }`.
+- [x] **0.8** Commit e push.
 
 **Portão:** nada mudou no uso do sistema, e a linha de base continua igual.
 
