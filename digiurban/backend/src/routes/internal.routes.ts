@@ -9,7 +9,9 @@ import { Prisma } from '@prisma/client';
 import { internalAuthMiddleware } from '../middleware/internal-auth';
 import { internalTenantContextMiddleware } from '../middleware/internal-tenant-context';
 import { ensureProtocolDir, getProtocolFileUrl, uploadDocuments } from '../config/upload';
-import { complete as aiComplete, decide as aiDecide } from '../services/ai-gateway/gateway';
+import { AiBlockedError, AiUnavailableError, complete as aiComplete, decide as aiDecide, type KnownValue } from '../services/ai-gateway';
+import { NoCreditsError } from '../services/ai-gateway/billing';
+import { CITIZEN_KNOWN_SELECT, citizenKnownValues } from '../services/ai-gateway/known-people';
 import { runAsTenant, tryGetTenantId } from '../lib/tenant-context';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
@@ -36,7 +38,6 @@ import { sanitizeDocumentId, mapUploadedFilesToDocuments } from '../utils/docume
 import { normalizeEmail, normalizeNullableString } from '../utils/identity';
 import fs from 'fs';
 import path from 'path';
-import { citizenAllowsAi } from '../services/digibot/assistant-privacy.service';
 
 
 const router = Router();
@@ -1299,62 +1300,133 @@ router.get('/departments/:deptId/services', async (req: Request, res: Response) 
 // ============================================================================
 
 function aiError(res: Response, error: any) {
-  const status = error?.status || 500;
-  if (status >= 500 && status !== 503) console.error('[internal-ai]', error?.message);
-  return res.status(status).json({ error: error?.message || 'Erro na IA', code: status === 402 ? 'NO_CREDITS' : status === 503 ? 'AI_UNAVAILABLE' : 'AI_ERROR' });
+  if (error instanceof z.ZodError) return res.status(400).json({ error: 'Pedido de IA inválido' });
+  if (error instanceof AiBlockedError) return res.status(error.status).json({ error: error.message, code: 'AI_BLOCKED', reason: error.code });
+  if (error instanceof NoCreditsError) return res.status(402).json({ error: error.message, code: 'NO_CREDITS' });
+  if (error instanceof AiUnavailableError) return res.status(503).json({ error: error.message, code: 'AI_UNAVAILABLE' });
+  // só o tipo: a mensagem de um erro inesperado pode trazer conteúdo
+  console.error('[internal-ai]', error?.code || error?.name);
+  return res.status(500).json({ error: 'Não foi possível usar a IA agora.', code: 'AI_ERROR' });
 }
+
+/** Finalidades que o bot pode usar */
+const BOT_PURPOSES = ['bot_intencao', 'bot_orientacao', 'entender_pedido', 'extrair_campos'] as const;
+type BotPurpose = (typeof BOT_PURPOSES)[number];
+
+/** Bot de versão anterior, durante a troca: `task` vira finalidade, com a mesma proteção */
+const PURPOSE_OF_TASK: Record<string, BotPurpose> = {
+  intent: 'bot_intencao',
+  match_service: 'entender_pedido',
+  select_option: 'bot_intencao',
+  extract_option: 'extrair_campos',
+  extract_fields: 'extrair_campos',
+  correction_field: 'extrair_campos',
+  correction_option: 'extrair_campos',
+  correction_value: 'extrair_campos',
+  guidance: 'bot_orientacao',
+};
+
+const shortText = z.string().max(200).nullish();
+const aiBase = {
+  purpose: z.enum(BOT_PURPOSES).optional(),
+  task: z.string().min(2).max(60).optional(),
+  known: z
+    .array(
+      z.object({
+        value: z.string().min(1).max(500),
+        kind: z.enum(['PESSOA', 'ENDERECO', 'CPF', 'CNPJ', 'RG', 'SUS', 'PLACA', 'TEL', 'EMAIL', 'CEP', 'CARTAO', 'PROTOCOLO']),
+      })
+    )
+    .max(300)
+    .optional(),
+  area: z
+    .union([
+      z.string().max(200),
+      z.object({
+        departmentCode: shortText,
+        departmentName: shortText,
+        moduleType: shortText,
+        serviceName: shortText,
+        formSchema: z.unknown(),
+        formData: z.unknown(),
+        anonymous: z.boolean().nullish(),
+        involvesMinor: z.boolean().nullish(),
+      }).partial(),
+    ])
+    .optional(),
+};
+
+const DecideBody = z.object({
+  ...aiBase,
+  state: z.string().min(1).max(6000),
+  instructions: z.string().min(3).max(1000),
+  choices: z.record(z.string(), z.string().max(300)).refine((c) => Object.keys(c).length >= 2 && Object.keys(c).length <= 250),
+  minConfidence: z.number().min(0).max(1).optional(),
+  returnTopOnLowConfidence: z.boolean().optional(),
+});
+
+const CompleteBody = z.object({
+  ...aiBase,
+  system: z.string().max(4000).optional(),
+  prompt: z.string().min(1).max(8000),
+  json: z.boolean().optional(),
+  tier: z.enum(['fast', 'smart']).optional(),
+  maxTokens: z.number().int().min(16).max(1200).optional(),
+});
 
 /**
  * O cidadão escolhe antes do 1º uso se o assistente pode usar IA (provedores de
- * outras empresas). Sem o "sim" dele: 403 e o bot segue sem IA (menus).
- * O bot manda o cidadão da conversa em X-Citizen-Id.
+ * outras empresas). O bot manda o cidadão da conversa em X-Citizen-Id: sem ele,
+ * de outro município ou sem o "sim" → 403 e o bot segue sem IA (menus).
  */
-async function ensureCitizenAiConsent(req: Request, res: Response): Promise<boolean> {
+async function botAiContext(req: Request, res: Response) {
+  const tenantId = tryGetTenantId();
   const citizenId = req.header('x-citizen-id');
-  if (!citizenId) return true;
-  if (await citizenAllowsAi(citizenId).catch(() => false)) return true;
-  res.status(403).json({ error: 'O cidadão não autorizou o uso de IA', code: 'AI_NO_CONSENT' });
-  return false;
+  if (!tenantId || !citizenId) {
+    res.status(403).json({ error: 'Falta identificar o cidadão ou o município da conversa', code: 'AI_NO_CITIZEN' });
+    return null;
+  }
+  const citizen = await prisma.citizen.findFirst({
+    where: { id: citizenId, tenantId },
+    select: { aiConsent: true, ...CITIZEN_KNOWN_SELECT },
+  });
+  if (citizen?.aiConsent !== true) {
+    res.status(403).json({ error: 'O cidadão não autorizou o uso de IA', code: 'AI_NO_CONSENT' });
+    return null;
+  }
+  // o cadastro dele some do texto mesmo que o bot não o tenha mandado
+  return { tenantId, citizenId, known: citizenKnownValues(citizen) };
 }
 
+/** Junta corpo e contexto. null = finalidade não reconhecida. */
+function botCall<T extends { purpose?: BotPurpose; task?: string; known?: Array<{ value: string; kind: KnownValue['kind'] }> }>(body: T, ctx: { tenantId: string; citizenId: string; known: KnownValue[] }) {
+  const purpose = body.purpose ?? (body.task && Object.prototype.hasOwnProperty.call(PURPOSE_OF_TASK, body.task) ? PURPOSE_OF_TASK[body.task] : undefined);
+  if (!purpose) return null;
+  return { ...body, purpose, known: [...(body.known ?? []), ...ctx.known], tenantId: ctx.tenantId, citizenId: ctx.citizenId, source: 'bot' as const };
+}
+
+const NO_PURPOSE = { error: 'Informe para que a IA será usada', code: 'AI_NO_PURPOSE' };
+
 router.post('/ai/decide', async (req: Request, res: Response) => {
-  if (!(await ensureCitizenAiConsent(req, res))) return;
   try {
-    const body = z
-      .object({
-        task: z.string().min(2).max(60),
-        state: z.string().min(1).max(6000),
-        instructions: z.string().min(3).max(1000),
-        choices: z.record(z.string(), z.string().max(300)).refine((c) => Object.keys(c).length >= 2 && Object.keys(c).length <= 250),
-        minConfidence: z.number().min(0).max(1).optional(),
-        returnTopOnLowConfidence: z.boolean().optional(),
-      })
-      .parse(req.body);
-    const r = await aiDecide({ ...body, tenantId: tryGetTenantId() || null, source: 'bot' });
-    res.json({ success: true, ...r });
-  } catch (error: any) {
-    if (error instanceof z.ZodError) return res.status(400).json({ error: 'Pedido de decisão inválido' });
+    const ctx = await botAiContext(req, res);
+    if (!ctx) return;
+    const call = botCall(DecideBody.parse(req.body), ctx);
+    if (!call) return res.status(403).json(NO_PURPOSE);
+    res.json({ success: true, ...(await aiDecide(call)) });
+  } catch (error) {
     aiError(res, error);
   }
 });
 
 router.post('/ai/complete', async (req: Request, res: Response) => {
-  if (!(await ensureCitizenAiConsent(req, res))) return;
   try {
-    const body = z
-      .object({
-        task: z.string().min(2).max(60),
-        system: z.string().max(4000).optional(),
-        prompt: z.string().min(1).max(8000),
-        json: z.boolean().optional(),
-        tier: z.enum(['fast', 'smart']).optional(),
-        maxTokens: z.number().int().min(16).max(1200).optional(),
-      })
-      .parse(req.body);
-    const r = await aiComplete({ ...body, tenantId: tryGetTenantId() || null, source: 'bot' });
-    res.json({ success: true, ...r });
-  } catch (error: any) {
-    if (error instanceof z.ZodError) return res.status(400).json({ error: 'Pedido de IA inválido' });
+    const ctx = await botAiContext(req, res);
+    if (!ctx) return;
+    const call = botCall(CompleteBody.parse(req.body), ctx);
+    if (!call) return res.status(403).json(NO_PURPOSE);
+    res.json({ success: true, ...(await aiComplete(call)) });
+  } catch (error) {
     aiError(res, error);
   }
 });

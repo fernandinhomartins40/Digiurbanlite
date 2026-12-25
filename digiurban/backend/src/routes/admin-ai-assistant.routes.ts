@@ -7,8 +7,10 @@
  * 503 sem provedor configurado).
  *
  * Privacidade: cada conversa pertence a um servidor (userId) dentro do
- * município (tenant). O contexto enviado à IA é só agregado (contagens), sem
- * nome, CPF ou conteúdo de protocolos — e o gateway ainda mascara PII.
+ * município (tenant). O contexto que o sistema acrescenta é só agregado
+ * (contagens). Mensagem, histórico e anexos passam pelo protetor do gateway;
+ * pedido citado pelo número ajuda a esconder os nomes certos. Servidor ou
+ * pedido de área bloqueada (Saúde, Assistência Social...) não usa a IA.
  */
 
 import { Router, Request, Response } from 'express';
@@ -18,7 +20,9 @@ import { prisma } from '../lib/prisma';
 import { tryGetTenantId } from '../lib/tenant-context';
 import { adminAuthMiddleware } from '../middleware/admin-auth';
 import { AuthenticatedRequest } from '../types';
-import { complete, isAiAvailable } from '../services/ai-gateway/gateway';
+import { AiBlockedError, clipText, complete, isAiAvailable, type AreaInput, type KnownValue } from '../services/ai-gateway';
+import { knownList, protocolAiContext, strictestArea, uniqueKnown } from '../services/ai-gateway/known-people';
+import { canAccessProtocol } from '../services/protocol-access.service';
 
 const router = Router();
 router.use(adminAuthMiddleware);
@@ -28,6 +32,8 @@ const tenantOf = (req: Request): string | null => tryGetTenantId() || (req as an
 
 const HISTORY_LIMIT = 8;
 const ATTACHMENT_CHARS = 6000;
+/** abaixo do limite da finalidade (40.000), com folga para os rótulos */
+const PROMPT_CHARS = 38000;
 
 const STATUS_LABEL: Record<string, string> = {
   VINCULADO: 'aguardando início',
@@ -39,11 +45,19 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function friendlyError(error: any): { status: number; message: string } {
+  if (error instanceof AiBlockedError) {
+    if (error.code === 'BLOCKED_AREA') return { status: 422, message: 'Assuntos desta área não são enviados para a IA, para proteger as pessoas. Siga sem o Assistente neste caso.' };
+    if (error.code === 'TOO_LONG') return { status: 422, message: 'O texto ficou grande demais. Envie menos anexos ou comece outra conversa.' };
+    return { status: 422, message: 'Não foi possível enviar com segurança. Reescreva sem dados de pessoas e tente de novo.' };
+  }
   const status = Number(error?.status) || 500;
   if (status === 402) return { status, message: 'O município está sem créditos de IA. Um administrador pode comprar um pacote em Configurações › Créditos de IA.' };
   if (status === 503) return { status, message: 'A IA está indisponível no momento. Tente de novo em alguns minutos.' };
   return { status: 500, message: 'Não consegui responder agora. Tente de novo.' };
 }
+
+/** Só o tipo do erro: a mensagem pode trazer o que foi escrito. */
+const errorKind = (error: any) => error?.code || error?.name || 'erro';
 
 async function ownConversation(req: Request, id: string) {
   return prisma.aiAssistantConversation.findFirst({ where: { id, userId: userOf(req).id } });
@@ -103,6 +117,27 @@ const SYSTEM_PROMPT = [
   'Nunca peça nem repita CPF, senhas ou dados pessoais.',
 ].join(' ');
 
+/** Áreas do servidor e dos pedidos citados, e nomes conhecidos dos pedidos que ele pode abrir. */
+async function protectionContext(req: Request, text: string): Promise<{ area?: AreaInput; known: KnownValue[]; protocolId?: string; citizenId?: string }> {
+  const user = userOf(req) as any;
+  const isAdmin = user.role === UserRole.ADMIN || user.role === UserRole.SUPER_ADMIN;
+  const departmentIds = [...new Set([user.departmentId, ...(user.departmentIds || [])].filter(Boolean))] as string[];
+  const departments = isAdmin || !departmentIds.length
+    ? []
+    : await prisma.department.findMany({ where: { id: { in: departmentIds } }, select: { code: true, name: true } });
+  const areas: AreaInput[] = departments.map((department) => ({ departmentCode: department.code, departmentName: department.name }));
+  const known: KnownValue[] = knownList([[user.name, 'PESSOA'], [user.email, 'EMAIL']]);
+
+  const numbers = [...new Set(text.match(/\b20\d{2}-\d{6}\b/g) || [])].slice(0, 10);
+  const found = (await Promise.all(numbers.map((number) => protocolAiContext({ number })))).filter((item) => item !== null);
+  const visible = found.filter((item) => canAccessProtocol(user, item.protocol));
+  // a área bloqueada vale mesmo para pedido que ele não pode abrir; os nomes, não
+  areas.push(...found.map((item) => item.area));
+  known.push(...visible.flatMap((item) => item.known));
+  const single = found.length === 1 && visible.length === 1 ? visible[0].protocol : undefined;
+  return { area: strictestArea(areas), known: uniqueKnown(known), protocolId: single?.id, citizenId: single?.citizen.id };
+}
+
 async function answer(req: Request, conversationId: string, body: MessageBody) {
   const tenantId = tenantOf(req);
 
@@ -115,7 +150,7 @@ async function answer(req: Request, conversationId: string, body: MessageBody) {
   const attachments = (body.attachments || []).slice(0, 3);
   const attachmentText = attachments
     .filter((a) => a.contentText)
-    .map((a) => `--- Anexo: ${a.name} ---\n${String(a.contentText).slice(0, ATTACHMENT_CHARS)}`)
+    .map((a) => `--- Anexo: ${a.name} ---\n${clipText(a.contentText, ATTACHMENT_CHARS)}`)
     .join('\n\n');
 
   const sources: string[] = [];
@@ -126,21 +161,22 @@ async function answer(req: Request, conversationId: string, body: MessageBody) {
   }
   if (attachmentText) sources.push('anexos');
 
-  const transcript = history
-    .reverse()
-    .map((m) => `${m.role === 'USER' ? 'Servidor' : 'Assistente'}: ${m.content.slice(0, 2000)}`)
-    .join('\n');
-
-  const prompt = [
-    snapshot,
-    transcript ? `Conversa até aqui:\n${transcript}` : null,
-    attachmentText || null,
-    body.extraInstruction ? `Instrução extra: ${body.extraInstruction.slice(0, 500)}` : null,
-    `Servidor: ${body.content}`,
-    'Assistente:',
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+  const turns = history.reverse().map((m) => `${m.role === 'USER' ? 'Servidor' : 'Assistente'}: ${clipText(m.content, 2000)}`);
+  const build = () =>
+    [
+      snapshot,
+      turns.length ? `Conversa até aqui:\n${turns.join('\n')}` : null,
+      attachmentText || null,
+      body.extraInstruction ? `Instrução extra: ${clipText(body.extraInstruction, 500)}` : null,
+      `Servidor: ${body.content}`,
+      'Assistente:',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  // conversa longa: saem as mensagens mais antigas
+  while (turns.length && build().length > PROMPT_CHARS) turns.shift();
+  const prompt = build();
+  const protection = await protectionContext(req, prompt);
 
   const userMessage = await prisma.aiAssistantMessage.create({
     data: {
@@ -156,6 +192,8 @@ async function answer(req: Request, conversationId: string, body: MessageBody) {
   // sem resposta (sem créditos, IA fora do ar): a pergunta não fica "órfã" no histórico
   const r = await complete({
     tenantId,
+    ...protection,
+    purpose: 'assistente_servidor',
     task: 'assistant',
     source: 'admin',
     tier: body.experience === 'quality' ? 'smart' : 'fast',
@@ -219,7 +257,7 @@ router.get('/conversations', async (req, res) => {
     });
     res.json({ data });
   } catch (error) {
-    console.error('[ai-assistant] list', error);
+    console.error('[ai-assistant] list', errorKind(error));
     res.status(500).json({ error: 'Erro ao carregar conversas' });
   }
 });
@@ -233,7 +271,7 @@ router.post('/conversations', async (req, res) => {
     res.status(201).json({ data });
   } catch (error) {
     if (error instanceof z.ZodError) return res.status(400).json({ error: 'Título inválido' });
-    console.error('[ai-assistant] create', error);
+    console.error('[ai-assistant] create', errorKind(error));
     res.status(500).json({ error: 'Erro ao criar conversa' });
   }
 });
@@ -249,7 +287,7 @@ router.get('/conversations/:id', async (req, res) => {
     });
     res.json({ data: { ...conv, messages } });
   } catch (error) {
-    console.error('[ai-assistant] get', error);
+    console.error('[ai-assistant] get', errorKind(error));
     res.status(500).json({ error: 'Erro ao abrir conversa' });
   }
 });
@@ -263,7 +301,7 @@ router.patch('/conversations/:id', async (req, res) => {
     res.json({ data });
   } catch (error) {
     if (error instanceof z.ZodError) return res.status(400).json({ error: 'Dados inválidos' });
-    console.error('[ai-assistant] patch', error);
+    console.error('[ai-assistant] patch', errorKind(error));
     res.status(500).json({ error: 'Erro ao atualizar conversa' });
   }
 });
@@ -275,7 +313,7 @@ router.delete('/conversations/:id', async (req, res) => {
     await prisma.aiAssistantConversation.delete({ where: { id: conv.id } });
     res.json({ success: true });
   } catch (error) {
-    console.error('[ai-assistant] delete', error);
+    console.error('[ai-assistant] delete', errorKind(error));
     res.status(500).json({ error: 'Erro ao apagar conversa' });
   }
 });
@@ -308,7 +346,7 @@ router.post('/conversations/:id/messages', async (req, res) => {
   } catch (error: any) {
     if (error instanceof z.ZodError) return res.status(400).json({ error: error.issues[0]?.message || 'Dados inválidos' });
     const f = friendlyError(error);
-    if (f.status === 500) console.error('[ai-assistant] message', error);
+    if (f.status === 500) console.error('[ai-assistant] message', errorKind(error));
     res.status(f.status).json({ error: f.message });
   }
 });
@@ -339,7 +377,7 @@ router.post('/conversations/:id/messages/stream', async (req, res) => {
     send({ type: 'done', data: { conversationId: conv.id, assistantMessage: r.assistantMessage, contextSources: r.contextSources } });
   } catch (error: any) {
     const f = friendlyError(error);
-    if (f.status === 500) console.error('[ai-assistant] stream', error);
+    if (f.status === 500) console.error('[ai-assistant] stream', errorKind(error));
     send({ type: 'error', error: f.message });
   }
   res.end();

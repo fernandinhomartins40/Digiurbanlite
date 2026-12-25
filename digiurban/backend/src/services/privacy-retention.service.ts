@@ -8,7 +8,8 @@
  *     só sem conteúdo — mantém contagens e histórico de atendimento);
  *   - estado dos fluxos do bot já encerrados (dados digitados): zerado;
  *   - mensagens do bot antigo (BotMessage): apagadas;
- *   - conversas do Assistente de IA dos servidores: apagadas.
+ *   - conversas do Assistente de IA dos servidores: apagadas;
+ *   - recibos do que foi enviado à IA (sem conteúdo): apagados.
  * Conversas ligadas a protocolo NÃO entram: fazem parte do processo
  * administrativo e seguem a guarda do protocolo.
  */
@@ -31,7 +32,7 @@ export async function getRetentionSettings() {
   });
 }
 
-export async function updateRetentionSettings(data: Partial<{ enabled: boolean; botChatDays: number; humanChatDays: number; assistantDays: number; faceUnmatchedImageDays: number; faceEventImageDays: number; faceEventDays: number }>) {
+export async function updateRetentionSettings(data: Partial<{ enabled: boolean; botChatDays: number; humanChatDays: number; assistantDays: number; aiReceiptDays: number; faceUnmatchedImageDays: number; faceEventImageDays: number; faceEventDays: number }>) {
   return runAsPlatform(async () =>
     prisma.privacyRetentionSettings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', ...data }, update: data })
   );
@@ -43,6 +44,7 @@ export interface RetentionSummary {
   flowStates: number;
   legacyBotMessages: number;
   assistantConversations: number;
+  aiReceipts: number;
 }
 
 /** Conta (dryRun) ou aplica a limpeza. A plataforma toda, de uma vez. */
@@ -52,6 +54,7 @@ export async function runRetention(opts: { dryRun?: boolean } = {}): Promise<Ret
   const botCut = new Date(now - s.botChatDays * DAY);
   const chatCut = new Date(now - s.humanChatDays * DAY);
   const assistantCut = new Date(now - s.assistantDays * DAY);
+  const receiptWhere: Prisma.AiEgressReceiptWhereInput = { createdAt: { lt: new Date(now - s.aiReceiptDays * DAY) } };
 
   const botWhere: Prisma.MessageWhereInput = {
     sentAt: { lt: botCut },
@@ -69,14 +72,15 @@ export async function runRetention(opts: { dryRun?: boolean } = {}): Promise<Ret
 
   return runAsPlatform(async () => {
     if (opts.dryRun) {
-      const [botMessages, chatMessages, flowStates, legacyBotMessages, assistantConversations] = await Promise.all([
+      const [botMessages, chatMessages, flowStates, legacyBotMessages, assistantConversations, aiReceipts] = await Promise.all([
         prisma.message.count({ where: botWhere }),
         prisma.message.count({ where: chatWhere }),
         prisma.flowExecution.count({ where: flowWhere }),
         prisma.botMessage.count({ where: legacyWhere }),
         prisma.aiAssistantConversation.count({ where: assistantWhere }),
+        prisma.aiEgressReceipt.count({ where: receiptWhere }),
       ]);
-      return { botMessages, chatMessages, flowStates, legacyBotMessages, assistantConversations };
+      return { botMessages, chatMessages, flowStates, legacyBotMessages, assistantConversations, aiReceipts };
     }
 
     const erase = {
@@ -104,6 +108,7 @@ export async function runRetention(opts: { dryRun?: boolean } = {}): Promise<Ret
     const flows = await prisma.flowExecution.updateMany({ where: flowWhere, data: { state: {}, history: [], metadata: Prisma.DbNull } });
     const legacy = await prisma.botMessage.deleteMany({ where: legacyWhere });
     const assistant = await prisma.aiAssistantConversation.deleteMany({ where: assistantWhere });
+    const receipts = await prisma.aiEgressReceipt.deleteMany({ where: receiptWhere });
 
     const summary: RetentionSummary = {
       botMessages: bot.count,
@@ -111,6 +116,7 @@ export async function runRetention(opts: { dryRun?: boolean } = {}): Promise<Ret
       flowStates: flows.count,
       legacyBotMessages: legacy.count,
       assistantConversations: assistant.count,
+      aiReceipts: receipts.count,
     };
     await prisma.privacyRetentionSettings.update({
       where: { id: 'singleton' },

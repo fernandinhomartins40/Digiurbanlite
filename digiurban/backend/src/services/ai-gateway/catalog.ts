@@ -9,8 +9,8 @@
  * saída grátis, entrada ~US$ 0,04–0,08 por milhão de tokens.
  *
  * LGPD — onde os dados são processados (dataRegion):
- *   CN     = servidores na China continental (transferência internacional;
- *            usar SEMPRE com remoção de dados pessoais — padrão do sistema)
+ *   CN     = servidores na China continental: fora das chamadas de município
+ *            até a decisão D1 (gateway.ts, isChinaHosted)
  *   GLOBAL = endpoint internacional do próprio provedor (ex.: Singapura)
  *   US     = modelos chineses hospedados nos EUA por terceiros, com retenção
  *            zero declarada (DeepInfra, OpenRouter com ZDR) — opção preferível

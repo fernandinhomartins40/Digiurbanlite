@@ -51,6 +51,8 @@ export interface ChatParams {
   json?: boolean;
   maxTokens?: number;
   temperature?: number;
+  /** intermediário (OpenRouter) não pode repassar a servidores na China */
+  avoidChina?: boolean;
 }
 
 export interface ChatResult {
@@ -59,6 +61,14 @@ export interface ChatResult {
   outputTokens: number;
   cachedInputTokens: number;
 }
+
+/**
+ * O OpenRouter escolhe sozinho quem hospeda o modelo, inclusive o próprio
+ * DeepSeek. Aqui só passam hospedagens fora da China, com retenção zero
+ * (openrouter.ai/docs/guides/routing/provider-selection).
+ */
+const OPENROUTER_ROUTING = { only: ['deepinfra', 'azure', 'google-vertex', 'openai', 'anthropic'], data_collection: 'deny', zdr: true };
+const isOpenRouter = (baseUrl: string) => /^https:\/\/([a-z0-9-]+\.)*openrouter\.ai(\/|$)/i.test(baseUrl);
 
 const estimateTokens = (text: string) => Math.ceil(text.length / 3.5);
 
@@ -73,6 +83,7 @@ export async function chatCompletion(p: ChatParams): Promise<ChatResult> {
     max_tokens: p.maxTokens ?? 400,
     temperature: p.temperature ?? 0.2,
     ...(p.json ? { response_format: { type: 'json_object' } } : {}),
+    ...(p.avoidChina && isOpenRouter(p.baseUrl) ? { provider: OPENROUTER_ROUTING } : {}),
   });
   const content = data?.choices?.[0]?.message?.content;
   if (typeof content !== 'string') throw new ProviderError('Resposta sem conteúdo');

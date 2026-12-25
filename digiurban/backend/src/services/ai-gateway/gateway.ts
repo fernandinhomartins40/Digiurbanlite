@@ -13,8 +13,10 @@
  * (com chave válida e região permitida) calcula o custo estimado da chamada e
  * penaliza taxa de falha e latência observadas. Em erro, tenta o próximo.
  *
- * LGPD: todo texto passa por redact() antes de sair; a resposta é restaurada
- * localmente. Cobrança: cada chamada de município debita a carteira dele
+ * LGPD: toda chamada informa a finalidade e passa por guard() (área, assunto e
+ * protetor, sem como desligar); cada envio deixa recibo gravado ANTES de sair
+ * (ai-receipts) e a resposta é restaurada localmente. Município não usa provedor
+ * hospedado na China (decisão D1 pendente). Cobrança: cada chamada de município debita a carteira dele
  * (billing.ts); chamadas da própria plataforma (tenantId null) não cobram.
  */
 
@@ -22,9 +24,16 @@ import { prisma } from '../../lib/prisma';
 import { runAsPlatform } from '../../lib/tenant-context';
 import { MODEL_DEFAULTS, PROVIDER_DEFAULTS, providerDefault, type AiTier } from './catalog';
 import { decryptSecret, encryptSecret, last4 } from './secrets';
-import { redact, restore, restoreDeep } from './pii';
 import { chatCompletion, jevDecision, ProviderError, testProvider } from './providers';
 import { assertHasCredits, chargeUsage, getBillingSettings } from './billing';
+import { ProtectionError, type Protected } from '../ai-protection';
+import { closeReceipt, openReceipt } from '../ai-receipts';
+import { blockedError, guard, receiptBase, scrub } from './guard';
+import { AiBlockedError } from './types';
+import type { CallContext, CompleteInput, CompleteResult, DecideInput, DecideResult } from './types';
+
+export * from './types';
+export { clipText } from './guard';
 
 export class AiUnavailableError extends Error {
   status = 503;
@@ -152,7 +161,24 @@ interface Candidate {
   score: number;
 }
 
-async function candidates(tier: AiTier, estIn: number, estOut: number): Promise<Candidate[]> {
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+};
+
+const CHINA_HOSTS = new Set(PROVIDER_DEFAULTS.filter((p) => p.dataRegion === 'CN').map((p) => hostOf(p.baseUrl)));
+
+/** Região marcada no painel OU endereço conhecido da China: trocar só a marca não libera. */
+export function isChinaHosted(cred: { dataRegion: string; baseUrl: string }): boolean {
+  const host = hostOf(cred.baseUrl);
+  return cred.dataRegion === 'CN' || CHINA_HOSTS.has(host) || host.endsWith('.cn') || host === 'dashscope.aliyuncs.com';
+}
+
+/** forTenant: chamada de município nunca vai para provedor hospedado na China (D1). */
+async function candidates(tier: AiTier, estIn: number, estOut: number, forTenant: boolean): Promise<Candidate[]> {
   await ensureCatalog();
   const settings = await getBillingSettings();
   return runAsPlatform(async () => {
@@ -160,7 +186,7 @@ async function candidates(tier: AiTier, estIn: number, estOut: number): Promise<
       prisma.aiProviderCredential.findMany({ where: { isEnabled: true, apiKeyEnc: { not: null } } }),
       prisma.aiModelConfig.findMany({ where: { tier, isEnabled: true } }),
     ]);
-    const credBy = new Map(creds.filter((c) => settings.allowChinaHosted || c.dataRegion !== 'CN').map((c) => [c.provider, c]));
+    const credBy = new Map(creds.filter((c) => (!forTenant && settings.allowChinaHosted) || !isChinaHosted(c)).map((c) => [c.provider, c]));
     const now = Date.now();
     const list: Candidate[] = [];
     for (const m of models) {
@@ -204,137 +230,210 @@ const costOf = (m: Candidate['model'], inTok: number, outTok: number, cachedIn =
 
 const estTokens = (s: string) => Math.ceil(s.length / 3.5);
 
+/** Só o tipo da falha: a mensagem do provedor pode repetir o que foi enviado. */
+function errorLabel(error: any): string {
+  if (!(error instanceof ProviderError)) return 'Falha interna';
+  if (error.status === 401 || error.status === 403) return 'Chave recusada';
+  if (error.status === 402) return 'Sem saldo no provedor';
+  if (error.status === 404) return 'Modelo não encontrado';
+  if (error.status === 429) return 'Limite de chamadas do provedor';
+  if (error.status) return `Erro HTTP ${error.status}`;
+  return ['Tempo esgotado', 'Resposta sem conteúdo'].includes(error.message) ? error.message : 'Falha de rede';
+}
+
+/** Há IA para os municípios? (provedor na China não conta) */
 export async function isAiAvailable(): Promise<boolean> {
-  const fast = await candidates('fast', 500, 200);
+  const fast = await candidates('fast', 500, 200, true);
   if (fast.length) return true;
-  return (await candidates('decision', 500, 0)).length > 0;
+  return (await candidates('decision', 500, 0, true)).length > 0;
 }
 
-// ---------------------------------------------------------------- API pública do gateway
+// ---------------------------------------------------------------- envio
 
-export interface CallContext {
-  /** null = uso da própria plataforma (não cobra) */
-  tenantId: string | null;
-  task: string;
-  source: 'bot' | 'admin' | 'api' | 'platform';
+/** Recibo antes, envio depois. Sem recibo, nada sai. */
+async function withReceipt<T>(ctx: CallContext, report: Protected['report'], c: Candidate, send: () => Promise<T>): Promise<{ result: T; receiptId: string; latencyMs: number }> {
+  let receiptId: string;
+  try {
+    receiptId = await openReceipt({ ...receiptBase(ctx, report), provider: c.model.provider, modelId: c.model.modelId });
+  } catch {
+    throw blockedError('RECEIPT_FAILED');
+  }
+  const started = Date.now();
+  try {
+    const result = await send();
+    const latencyMs = Date.now() - started;
+    void recordStats(c.model.id, true, latencyMs);
+    return { result, receiptId, latencyMs };
+  } catch (error) {
+    void recordStats(c.model.id, false, Date.now() - started, errorLabel(error));
+    await closeReceipt(receiptId, 'FAILED');
+    throw error;
+  }
 }
 
-export interface CompleteInput extends CallContext {
-  system?: string;
-  prompt: string;
-  json?: boolean;
-  tier?: 'fast' | 'smart';
-  maxTokens?: number;
+/** A resposta já chegou: falha na cobrança não pode causar outro envio. */
+async function charge(ctx: CallContext, c: Candidate, usage: { inputTokens: number; outputTokens: number; cachedInputTokens?: number }, latencyMs: number): Promise<number> {
+  if (!ctx.tenantId) return 0;
+  try {
+    const { credits } = await chargeUsage({
+      tenantId: ctx.tenantId,
+      task: ctx.task || ctx.purpose,
+      source: ctx.source,
+      provider: c.model.provider,
+      modelId: c.model.modelId,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      costUsd: costOf(c.model, usage.inputTokens, usage.outputTokens, usage.cachedInputTokens),
+      latencyMs,
+    });
+    return credits;
+  } catch {
+    console.error('[ai-gateway] consumo não debitado');
+    return 0;
+  }
 }
 
-export async function complete(input: CompleteInput): Promise<{ content: string; json?: any; provider: string; model: string; credits: number }> {
-  if (input.tenantId) await assertHasCredits(input.tenantId);
-  const settings = await getBillingSettings();
-  const piiMap: Record<string, string> = {};
-  const system = input.system && settings.redactPii ? redact(input.system, piiMap) : { text: input.system || '', map: piiMap };
-  const prompt = settings.redactPii ? redact(input.prompt, system.map) : { text: input.prompt, map: system.map };
+interface Answer {
+  content: string;
+  provider: string;
+  model: string;
+  credits: number;
+  receiptId: string;
+  usage: { inputTokens: number; outputTokens: number };
+}
 
-  const tiers: Array<'fast' | 'smart'> = input.tier === 'smart' ? ['smart', 'fast'] : ['fast', 'smart'];
-  const estIn = estTokens(system.text + prompt.text);
-  const estOut = input.maxTokens ?? 300;
+/** Tenta os modelos do mais barato ao mais caro. `prompt` e `system` já protegidos. */
+async function askModels(ctx: CallContext, report: Protected['report'], ask: { system?: string; prompt: string; json?: boolean; tier?: 'fast' | 'smart'; maxTokens?: number }): Promise<Answer> {
+  const tiers: Array<'fast' | 'smart'> = ask.tier === 'smart' ? ['smart', 'fast'] : ['fast', 'smart'];
+  const estIn = estTokens((ask.system || '') + ask.prompt);
   let lastError = '';
   for (const tier of tiers) {
-    const list = await candidates(tier, estIn, estOut);
+    const list = await candidates(tier, estIn, ask.maxTokens ?? 300, Boolean(ctx.tenantId));
     for (const c of list.slice(0, 3)) {
-      const started = Date.now();
       try {
-        const r = await chatCompletion({
-          baseUrl: c.baseUrl,
-          apiKey: c.apiKey,
-          model: c.model.modelId,
-          system: system.text || undefined,
-          prompt: prompt.text,
-          json: input.json,
-          maxTokens: input.maxTokens,
-        });
-        const latency = Date.now() - started;
-        void recordStats(c.model.id, true, latency);
-        const content = restore(r.content, prompt.map);
-        let parsed: any;
-        if (input.json) {
-          try {
-            parsed = restoreDeep(JSON.parse(r.content.match(/\{[\s\S]*\}/)?.[0] || r.content), prompt.map);
-          } catch {
-            parsed = undefined;
-          }
-        }
-        const cost = costOf(c.model, r.inputTokens, r.outputTokens, r.cachedInputTokens);
-        const charged = input.tenantId
-          ? await chargeUsage({ tenantId: input.tenantId, task: input.task, source: input.source, provider: c.model.provider, modelId: c.model.modelId, inputTokens: r.inputTokens, outputTokens: r.outputTokens, costUsd: cost, latencyMs: latency })
-          : { credits: 0 };
-        return { content, json: parsed, provider: c.model.provider, model: c.model.modelId, credits: charged.credits };
-      } catch (error: any) {
-        lastError = error?.message || 'erro';
-        void recordStats(c.model.id, false, Date.now() - started, lastError);
-        if (error instanceof ProviderError && !error.retriable && error.status === 401) continue;
+        const { result: r, receiptId, latencyMs } = await withReceipt(ctx, report, c, () =>
+          chatCompletion({
+            baseUrl: c.baseUrl,
+            apiKey: c.apiKey,
+            model: c.model.modelId,
+            system: ask.system || undefined,
+            prompt: ask.prompt,
+            json: ask.json,
+            maxTokens: ask.maxTokens,
+            avoidChina: Boolean(ctx.tenantId),
+          })
+        );
+        const credits = await charge(ctx, c, r, latencyMs);
+        return { content: r.content, provider: c.model.provider, model: c.model.modelId, credits, receiptId, usage: { inputTokens: r.inputTokens, outputTokens: r.outputTokens } };
+      } catch (error) {
+        if (error instanceof AiBlockedError) throw error;
+        lastError = errorLabel(error);
       }
     }
   }
   throw new AiUnavailableError(lastError ? `Nenhum provedor respondeu (${lastError})` : undefined);
 }
 
-export interface DecideInput extends CallContext {
-  state: string;
-  instructions: string;
-  choices: Record<string, string>;
-  /** abaixo disto, confirma com um LLM (padrão 0.75) */
-  minConfidence?: number;
-  /** com confiança baixa, devolve as 3 mais prováveis em vez de chamar o LLM (mais barato) */
-  returnTopOnLowConfidence?: boolean;
+function parseJson(content: string): any {
+  try {
+    return JSON.parse(content.match(/\{[\s\S]*\}/)?.[0] || content);
+  } catch {
+    return undefined;
+  }
 }
 
-export async function decide(input: DecideInput): Promise<{ choice: string | null; confidence: number; via: string; credits: number; top: Array<{ id: string; p: number }> }> {
+const CODE_NOTE =
+  'Trechos entre colchetes com número, no texto abaixo, são códigos que substituem dados protegidos. Se precisar citar um deles, copie o código exatamente como está. Nunca crie códigos nem tente adivinhar o dado.';
+
+// ---------------------------------------------------------------- API pública do gateway
+
+/**
+ * `prompt` e `fields` são protegidos aqui dentro; a resposta volta com os valores.
+ * AiBlockedError, 402 (sem créditos) e 503 (sem provedor): seguir sem IA.
+ */
+export async function complete(input: CompleteInput): Promise<CompleteResult> {
+  const safe = await guard(input, input.prompt);
+  // o bot manda a instrução pela rede: pode não ser fixa
+  const fixed = input.system && input.source === 'bot' ? await scrub(input, input.system) : input.system;
+  const system = [fixed, Object.keys(safe.report.masked).length ? CODE_NOTE : ''].filter(Boolean).join('\n\n');
   if (input.tenantId) await assertHasCredits(input.tenantId);
-  const settings = await getBillingSettings();
-  const choices = { ...input.choices, nenhuma: input.choices.nenhuma || 'nenhuma das opções se aplica' };
-  const state = settings.redactPii ? redact(input.state).text : input.state;
+
+  let credits = 0;
+  // código que não existe: uma nova tentativa e, depois, erro
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const answer = await askModels(input, safe.report, { system, prompt: safe.payload, json: input.json, tier: input.tier, maxTokens: input.maxTokens });
+    credits += answer.credits;
+    try {
+      const content = safe.restore(answer.content);
+      const parsed = input.json ? parseJson(answer.content) : undefined;
+      const json = parsed === undefined ? undefined : safe.restoreDeep(parsed);
+      await closeReceipt(answer.receiptId, 'OK', answer.usage);
+      return { content, json, provider: answer.provider, model: answer.model, credits };
+    } catch (error) {
+      await closeReceipt(answer.receiptId, 'FAILED', answer.usage);
+      if (!(error instanceof ProtectionError) || error.code !== 'UNKNOWN_CODE') throw blockedError('INTERNAL');
+    }
+  }
+  throw blockedError('UNKNOWN_CODE');
+}
+
+/** Identificador que é palavra do sistema vai como está; o resto vira opcao_N. */
+const PLAIN_ID = /^(?!opcao_)[a-z][a-z_]{0,40}\d{0,3}$/i;
+
+export async function decide(input: DecideInput): Promise<DecideResult> {
+  const safe = await guard(input, input.state);
+  const instructions = await scrub(input, input.instructions);
+  const choices: Record<string, string> = {};
+  const idOf = new Map<string, string>();
+  for (const [index, [id, description]] of Object.entries(input.choices).entries()) {
+    const alias = PLAIN_ID.test(id) ? id : `opcao_${index + 1}`;
+    idOf.set(alias, id);
+    choices[alias] = await scrub(input, description);
+  }
+  if (!idOf.has('nenhuma')) choices.nenhuma = 'nenhuma das opções se aplica';
+  if (input.tenantId) await assertHasCredits(input.tenantId);
   const minConfidence = input.minConfidence ?? 0.75;
+  let credits = 0;
 
   // 1) JEV: decisão tipada, saída grátis
-  const jev = await candidates('decision', estTokens(state + input.instructions + JSON.stringify(choices)), 0);
+  const jev = await candidates('decision', estTokens(safe.payload + instructions + JSON.stringify(choices)), 0, Boolean(input.tenantId));
   for (const c of jev.slice(0, 2)) {
-    const started = Date.now();
     try {
-      const r = await jevDecision({ baseUrl: c.baseUrl, apiKey: c.apiKey, model: c.model.modelId, state, instructions: input.instructions, choices });
-      const latency = Date.now() - started;
-      void recordStats(c.model.id, true, latency);
-      const charged = input.tenantId
-        ? await chargeUsage({ tenantId: input.tenantId, task: input.task, source: input.source, provider: c.model.provider, modelId: c.model.modelId, inputTokens: r.inputTokens, outputTokens: 0, costUsd: costOf(c.model, r.inputTokens, 0), latencyMs: latency })
-        : { credits: 0 };
+      const { result: r, receiptId, latencyMs } = await withReceipt(input, safe.report, c, () =>
+        jevDecision({ baseUrl: c.baseUrl, apiKey: c.apiKey, model: c.model.modelId, state: safe.payload, instructions, choices })
+      );
+      credits += await charge(input, c, { inputTokens: r.inputTokens, outputTokens: 0 }, latencyMs);
+      await closeReceipt(receiptId, 'OK', { inputTokens: r.inputTokens });
       // 3 opções mais prováveis (para o bot sugerir quando não há certeza)
       const top = Object.entries(r.probabilities)
-        .filter(([id]) => id !== 'nenhuma' && id in choices)
+        .filter(([alias]) => alias !== 'nenhuma' && idOf.has(alias))
         .sort((a, b) => b[1] - a[1])
         .slice(0, 3)
-        .map(([id, p]) => ({ id, p }));
+        .map(([alias, p]) => ({ id: idOf.get(alias)!, p }));
+      const via = `jev:${c.model.modelId}`;
       if (r.confidence >= minConfidence) {
-        return { choice: r.choice === 'nenhuma' ? null : r.choice, confidence: r.confidence, via: `jev:${c.model.modelId}`, credits: charged.credits, top };
+        return { choice: !r.choice || r.choice === 'nenhuma' ? null : idOf.get(r.choice) ?? null, confidence: r.confidence, via, credits, top };
       }
-      if (input.returnTopOnLowConfidence && top.length) {
-        return { choice: null, confidence: r.confidence, via: `jev:${c.model.modelId}`, credits: charged.credits, top };
-      }
+      if (input.returnTopOnLowConfidence && top.length) return { choice: null, confidence: r.confidence, via, credits, top };
       break; // confiança baixa → confirma com LLM abaixo
-    } catch (error: any) {
-      void recordStats(c.model.id, false, Date.now() - started, error?.message);
+    } catch (error) {
+      if (error instanceof AiBlockedError) throw error;
     }
   }
 
-  // 2) LLM barato com resposta JSON (fallback)
-  const list = Object.entries(choices).map(([id, desc]) => `- ${id}: ${desc}`).join('\n');
-  const r = await complete({
-    ...input,
+  // 2) LLM barato com resposta JSON (fallback): mesmo conteúdo já protegido, sem passar de novo pelo filtro
+  const list = Object.entries(choices).map(([alias, description]) => `- ${alias}: ${description}`).join('\n');
+  const answer = await askModels(input, safe.report, {
     tier: 'fast',
     json: true,
     maxTokens: 60,
     system: 'Você classifica mensagens de cidadãos para um sistema municipal. Responda só JSON: {"choice":"<id>","confidence":0-1}.',
-    prompt: `${input.instructions}\nOpções:\n${list}\n\nMensagem e contexto:\n${state}`,
+    prompt: `${instructions}\nOpções:\n${list}\n\nMensagem e contexto:\n${safe.payload}`,
   });
-  const choice = typeof r.json?.choice === 'string' && r.json.choice in choices ? r.json.choice : null;
-  const confidence = Math.max(0, Math.min(1, Number(r.json?.confidence) || 0));
-  return { choice: choice === 'nenhuma' ? null : choice, confidence, via: `llm:${r.model}`, credits: r.credits, top: choice && choice !== 'nenhuma' ? [{ id: choice, p: confidence }] : [] };
+  await closeReceipt(answer.receiptId, 'OK', answer.usage);
+  const json = parseJson(answer.content);
+  // só vale identificador da lista; texto da resposta nunca volta para quem chamou
+  const choice = typeof json?.choice === 'string' && json.choice !== 'nenhuma' ? idOf.get(json.choice) ?? null : null;
+  const confidence = Math.max(0, Math.min(1, Number(json?.confidence) || 0));
+  return { choice, confidence, via: `llm:${answer.model}`, credits: credits + answer.credits, top: choice ? [{ id: choice, p: confidence }] : [] };
 }

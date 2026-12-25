@@ -144,7 +144,8 @@ router.put('/models', ADMIN, async (req, res) => {
 
 router.get('/billing', async (_req, res) => {
   try {
-    res.json({ success: true, settings: await getBillingSettings(), packages: await listPackages() });
+    // a proteção é sempre ligada: o valor antigo da coluna não vale mais
+    res.json({ success: true, settings: { ...(await getBillingSettings()), redactPii: true }, packages: await listPackages() });
   } catch (e) {
     fail(res, e);
   }
@@ -159,13 +160,14 @@ router.put('/billing', ADMIN, async (req, res) => {
         creditValueBrl: z.number().min(0.0001).max(10).optional(),
         minChargeCredits: z.number().min(0).max(100).optional(),
         allowChinaHosted: z.boolean().optional(),
-        redactPii: z.boolean().optional(),
+        redactPii: z.boolean().refine((on) => on, 'A proteção de dados não pode ser desligada.').optional(),
         lowBalanceCredits: z.number().min(0).max(10000000).optional(),
       })
       .parse(req.body);
-    const settings = await updateBillingSettings(body);
-    audit(req, 'platform_ai_billing_updated', body);
-    res.json({ success: true, settings });
+    const { redactPii: _alwaysOn, ...changes } = body;
+    const settings = await updateBillingSettings(changes);
+    audit(req, 'platform_ai_billing_updated', changes);
+    res.json({ success: true, settings: { ...settings, redactPii: true } });
   } catch (e) {
     fail(res, e);
   }
@@ -228,6 +230,7 @@ router.post('/playground', ADMIN, async (req, res) => {
     if (body.mode === 'decide') {
       const r = await decide({
         tenantId: null,
+        purpose: 'bot_intencao',
         task: 'playground',
         source: 'platform',
         state: body.text,
@@ -241,7 +244,7 @@ router.post('/playground', ADMIN, async (req, res) => {
       });
       return res.json({ success: true, result: r });
     }
-    const r = await complete({ tenantId: null, task: 'playground', source: 'platform', tier: body.tier, prompt: body.text, maxTokens: 300 });
+    const r = await complete({ tenantId: null, purpose: 'assistente_servidor', task: 'playground', source: 'platform', tier: body.tier, prompt: body.text, maxTokens: 300 });
     res.json({ success: true, result: { content: r.content, provider: r.provider, model: r.model } });
   } catch (e) {
     fail(res, e);

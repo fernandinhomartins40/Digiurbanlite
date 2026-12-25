@@ -12,27 +12,71 @@ import { createHash } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { prisma } from '../../lib/prisma';
 import { runAsPlatform, tryGetTenantId } from '../../lib/tenant-context';
-import { complete } from '../ai-gateway/gateway';
+import { AiBlockedError, clipText, complete, type AreaInput } from '../ai-gateway';
+import { knownList, protocolAiContext, strictestArea, uniqueKnown } from '../ai-gateway/known-people';
 import { getProcess, InternalProcessError } from './internal-process.service';
 import { canViewProcess, ProcessActor } from './rules';
 import { documentHash, getDocument } from './flows/flow.service';
 import { buildSignedPdf, internalContentHash, listSignatures, verifyPublicCode } from '../signing/signature.service';
 
-/** Resumo curto do processo (assunto, texto, despachos e pareceres) para quem chega agora */
+/** Campos da contratação que identificam fornecedor ou responsável */
+const PARTY_FIELD = /fornecedor|contratad|vencedor|empresa|respons[aá]vel|interessad|nome|cnpj|cpf/i;
+
+/** Áreas por onde o processo passou e nomes que o sistema já conhece (interessado, servidores, unidades). */
+async function processAiContext(process: any) {
+  const moves = (process.movements || []) as any[];
+  const unitIds = [...new Set([process.originUnitId, process.currentUnitId, ...moves.flatMap((move) => [move.fromUnitId, move.toUnitId])].filter(Boolean))] as string[];
+  const [units, parent, linked] = await Promise.all([
+    prisma.organizationalUnit.findMany({ where: { id: { in: unitIds } }, select: { nome: true, department: { select: { code: true, name: true } } } }),
+    process.parentId ? prisma.internalProcess.findFirst({ where: { id: process.parentId }, select: { confidential: true } }) : null,
+    process.protocolId ? protocolAiContext({ id: process.protocolId }) : null,
+  ]);
+  const unitNames = [...new Set([process.originUnitName, process.currentUnitName, ...units.map((unit) => unit.nome), ...moves.flatMap((move) => [move.fromUnitName, move.toUnitName])].filter(Boolean))] as string[];
+  const areas: AreaInput[] = [
+    ...units.map((unit) => ({ departmentCode: unit.department?.code, departmentName: unit.department?.name })),
+    ...unitNames.map((name) => ({ departmentName: name })),
+    ...(linked ? [linked.area] : []),
+  ];
+  const parties = Object.entries((process.fields || {}) as Record<string, unknown>).filter(([key]) => PARTY_FIELD.test(key));
+  const known = uniqueKnown([
+    ...(linked?.known ?? []),
+    ...knownList([
+      [process.createdByName, 'PESSOA'],
+      [process.currentUserName, 'PESSOA'],
+      [process.number, 'PROTOCOLO'],
+      ...moves.flatMap((move) => [[move.userName, 'PESSOA'], [move.toUserName, 'PESSOA']] as Array<[unknown, 'PESSOA']>),
+      ...(process.documents || []).flatMap((doc: any) => [[doc.createdByName, 'PESSOA'], [doc.signedByName, 'PESSOA']] as Array<[unknown, 'PESSOA']>),
+      ...parties.map(([key, value]) => [value, /cnpj/i.test(key) ? 'CNPJ' : /cpf/i.test(key) ? 'CPF' : 'PESSOA'] as [unknown, 'CNPJ' | 'CPF' | 'PESSOA']),
+      // o protetor não tem tipo para unidade; "lugar" é o mais próximo
+      ...unitNames.map((name) => [name, 'ENDERECO'] as [unknown, 'ENDERECO']),
+    ]),
+  ]);
+  return { area: strictestArea(areas), known, confidentialParent: parent?.confidential === true, citizenId: linked?.protocol.citizen.id };
+}
+
+/**
+ * Resumo curto do processo (assunto, texto, despachos e pareceres) para quem
+ * chega agora. Processo sigiloso ou de área bloqueada não vai para a IA.
+ */
 export async function summarizeProcess(actor: ProcessActor & { name: string }, id: string): Promise<string> {
   const process: any = await getProcess(actor, id);
   const tenantId = tryGetTenantId();
   if (!tenantId) throw new InternalProcessError('Município não identificado');
+  const secret = 'Processo sigiloso não é enviado para a IA. Leia o histórico para se atualizar.';
+  if (process.confidential) throw new InternalProcessError(secret, 422);
+  const context = await processAiContext(process);
+  if (context.confidentialParent) throw new InternalProcessError(secret, 422);
+
   const history = (process.movements || [])
     .filter((move: any) => move.note)
     .slice(-20)
-    .map((move: any) => `- ${move.action} (${move.fromUnitName || move.toUnitName || ''}): ${String(move.note).slice(0, 600)}`)
+    .map((move: any) => `- ${move.action} (${move.fromUnitName || move.toUnitName || ''}): ${clipText(move.note, 600)}`)
     .join('\n');
   const prompt = [
-    `Processo ${process.number} (${process.type?.name}). Assunto: ${process.subject}`,
-    process.body ? `Texto inicial:\n${String(process.body).slice(0, 4000)}` : '',
+    `Processo ${process.number} (${process.type?.name}). Assunto: ${clipText(process.subject, 300)}`,
+    process.body ? `Texto inicial:\n${clipText(process.body, 4000)}` : '',
     history ? `Despachos e pareceres:\n${history}` : '',
-    process.conclusion ? `Conclusão: ${process.conclusion}` : '',
+    process.conclusion ? `Conclusão: ${clipText(process.conclusion, 2000)}` : '',
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -40,20 +84,31 @@ export async function summarizeProcess(actor: ProcessActor & { name: string }, i
   try {
     const result = await complete({
       tenantId,
+      purpose: 'resumir_processo_interno',
       task: 'internal-process-summary',
       source: 'admin',
       tier: 'fast',
+      area: context.area,
+      known: context.known,
+      protocolId: process.protocolId || undefined,
+      citizenId: context.citizenId,
       system:
         'Você resume processos administrativos internos de uma prefeitura para o servidor que acabou de recebê-lo. Responda em português do Brasil, em até 6 linhas: o que foi pedido, o que já foi feito/decidido e o que falta. Não invente fatos.',
       prompt,
       maxTokens: 400,
-    } as any);
+    });
     const summary = result.content.trim();
     if (!summary) throw new InternalProcessError('A IA não conseguiu resumir agora.');
     await prisma.internalProcess.update({ where: { id }, data: { summary } });
     return summary;
   } catch (error: any) {
     if (error instanceof InternalProcessError) throw error;
+    if (error instanceof AiBlockedError) {
+      throw new InternalProcessError(
+        error.code === 'BLOCKED_AREA' ? 'Processos desta área não são enviados para a IA. Leia o histórico para se atualizar.' : 'Não foi possível resumir com segurança. O processo segue normalmente.',
+        422,
+      );
+    }
     if (error?.status === 402) throw new InternalProcessError('O município está sem créditos de IA. Veja em IA e créditos.', 402);
     throw new InternalProcessError('A IA está indisponível agora. O processo segue normalmente.', 503);
   }

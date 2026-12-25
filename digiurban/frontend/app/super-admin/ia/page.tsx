@@ -504,13 +504,12 @@ function BillingTab({ settings, packages, isAdmin, onChange, notify }: { setting
             </div>
           </div>
           <div className="flex flex-col gap-2 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" disabled={!isAdmin} checked={s.redactPii} onChange={(e) => setS({ ...s, redactPii: e.target.checked })} />
-              Mascarar dados pessoais (CPF, CNPJ, e-mail, telefone, CEP, cartão) antes de enviar à IA — <strong>recomendado (LGPD)</strong>
-            </label>
+            <p>
+              <strong>Proteção de dados sempre ligada.</strong> Antes de cada envio, os dados pessoais reconhecidos são trocados por códigos. Não dá para desligar.
+            </p>
             <label className="flex items-center gap-2">
               <input type="checkbox" disabled={!isAdmin} checked={s.allowChinaHosted} onChange={(e) => setS({ ...s, allowChinaHosted: e.target.checked })} />
-              Permitir provedores que processam dados na China (com dados pessoais mascarados)
+              Permitir provedores hospedados na China só nos testes da plataforma (os municípios nunca usam)
             </label>
           </div>
           <div className="rounded-xl bg-[var(--lg-fill)] p-3 text-sm">

@@ -28,7 +28,8 @@ export async function getBillingSettings() {
   );
 }
 
-export async function updateBillingSettings(data: Partial<{ usdToBrl: number; markup: number; creditValueBrl: number; minChargeCredits: number; allowChinaHosted: boolean; redactPii: boolean; lowBalanceCredits: number }>) {
+/** `redactPii` ficou só no banco: a proteção é sempre ligada. */
+export async function updateBillingSettings(data: Partial<{ usdToBrl: number; markup: number; creditValueBrl: number; minChargeCredits: number; allowChinaHosted: boolean; lowBalanceCredits: number }>) {
   return runAsPlatform(async () =>
     prisma.aiBillingSettings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', ...data }, update: data })
   );

@@ -1,4 +1,7 @@
 /**
+ * NÃO protege envio à IA: quem faz isso é `ai-protection` (via gateway). Segue em
+ * uso só para mascarar o que o sistema guarda (perguntas não entendidas do bot).
+ *
  * Minimização de dados (LGPD art. 6º, III) antes de enviar texto a um provedor
  * de IA: CPF, CNPJ, e-mail, telefone, CEP e números de cartão viram marcadores
  * ([CPF_1], [TEL_1]...). A resposta do modelo é "desmascarada" localmente —
