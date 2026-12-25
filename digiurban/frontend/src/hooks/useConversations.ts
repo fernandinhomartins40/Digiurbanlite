@@ -667,7 +667,6 @@ export function useConversations({
         processedMessageIdsRef.current.add(data.message.id);
       }
 
-      console.log('[useConversations] Nova mensagem recebida:', data);
 
       setConversations(prev => {
         const conversationExists = prev.some(c => c.id === data.conversationId);
@@ -742,7 +741,6 @@ export function useConversations({
 
     // Event: Nova conversa criada
     newSocket.on('conversation:new', async (data: { conversation: Conversation }) => {
-      console.log('[useConversations] Nova conversa recebida:', data.conversation);
 
       // Enriquecer a nova conversa
       const enrichedConv = await enrichConversation(data.conversation);

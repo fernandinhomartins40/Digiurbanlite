@@ -7,10 +7,11 @@
  * Usado por TODAS as secretarias
  */
 
-import { Router } from 'express';
+import { Request, Router } from 'express';
+import type { Citizen } from '@prisma/client';
 import { prisma } from '../lib/prisma';
-import { adminAuthMiddleware, requireMinRole } from '../middleware/admin-auth';
-import { UserRole } from '@prisma/client';
+import { adminAuthMiddleware, requirePermission } from '../middleware/admin-auth';
+import { logAuditEvent } from '../utils/audit-logger';
 import { getCitizenLookupService } from '../services/citizen-lookup.service';
 
 const router = Router();
@@ -18,13 +19,29 @@ const router = Router();
 // Aplicar autenticação admin
 router.use(adminAuthMiddleware);
 
+/** Só o que preenche formulário: campo novo do cadastro não sai daqui sozinho. */
+const formData = (citizen: Citizen) => ({
+  id: citizen.id,
+  name: citizen.name,
+  cpf: citizen.cpf,
+  email: citizen.email,
+  phone: citizen.phone,
+  birthDate: citizen.birthDate,
+  address: citizen.address,
+  verificationStatus: citizen.verificationStatus,
+  isActive: citizen.isActive
+});
+
+const registerLookup = (req: Request, citizenId: string) =>
+  logAuditEvent({ citizenId, userId: (req as any).user?.id, action: 'CITIZEN_LOOKUP', resource: 'CITIZEN', success: true });
+
 /**
  * GET /api/admin/citizen-lookup/cpf/:cpf
  * Buscar cidadão por CPF (para pré-preenchimento)
  */
 router.get(
   '/cpf/:cpf',
-  requireMinRole(UserRole.USER),
+  requirePermission('protocols:create') as any,
   async (req, res) => {
     try {
       const { cpf } = req.params;
@@ -46,13 +63,12 @@ router.get(
         });
       }
 
-      // Retornar apenas dados necessários (sem senha)
-      const { password, ...citizenData } = citizen;
+      await registerLookup(req, citizen.id);
 
       return res.json({
         success: true,
         data: {
-          ...citizenData,
+          ...formData(citizen),
           familyMembers: citizen.familyMembers?.map(fm => ({
             id: fm.member.id,
             name: fm.member.name,
@@ -64,11 +80,10 @@ router.get(
         }
       });
     } catch (error: any) {
-      console.error('Error in GET /citizen-lookup/cpf/:cpf:', error);
+      console.error('Error in GET /citizen-lookup/cpf/:cpf:', error?.code || error?.name || 'erro');
       return res.status(500).json({
         success: false,
-        error: 'Erro ao buscar cidadão',
-        message: error.message
+        error: 'Erro ao buscar cidadão'
       });
     }
   }
@@ -80,7 +95,7 @@ router.get(
  */
 router.get(
   '/search',
-  requireMinRole(UserRole.USER),
+  requirePermission('protocols:create') as any,
   async (req, res) => {
     try {
       const { q, limit } = req.query;
@@ -109,11 +124,10 @@ router.get(
         }))
       });
     } catch (error: any) {
-      console.error('Error in GET /citizen-lookup/search:', error);
+      console.error('Error in GET /citizen-lookup/search:', error?.code || error?.name || 'erro');
       return res.status(500).json({
         success: false,
-        error: 'Erro ao buscar cidadãos',
-        message: error.message
+        error: 'Erro ao buscar cidadãos'
       });
     }
   }
@@ -125,7 +139,7 @@ router.get(
  */
 router.get(
   '/:id',
-  requireMinRole(UserRole.USER),
+  requirePermission('protocols:create') as any,
   async (req, res) => {
     try {
       const { id } = req.params;
@@ -140,13 +154,12 @@ router.get(
         });
       }
 
-      // Remover senha
-      const { password, ...citizenData } = citizen;
+      await registerLookup(req, citizen.id);
 
       return res.json({
         success: true,
         data: {
-          ...citizenData,
+          ...formData(citizen),
           familyMembers: citizen.familyMembers?.map(fm => ({
             id: fm.member.id,
             name: fm.member.name,
@@ -158,11 +171,10 @@ router.get(
         }
       });
     } catch (error: any) {
-      console.error('Error in GET /citizen-lookup/:id:', error);
+      console.error('Error in GET /citizen-lookup/:id:', error?.code || error?.name || 'erro');
       return res.status(500).json({
         success: false,
-        error: 'Erro ao buscar cidadão',
-        message: error.message
+        error: 'Erro ao buscar cidadão'
       });
     }
   }
@@ -174,13 +186,14 @@ router.get(
  */
 router.get(
   '/:id/family',
-  requireMinRole(UserRole.USER),
+  requirePermission('protocols:create') as any,
   async (req, res) => {
     try {
       const { id } = req.params;
 
       const service = getCitizenLookupService(prisma);
       const familyMembers = await service.getFamilyMembers(id);
+      await registerLookup(req, id);
 
       return res.json({
         success: true,
@@ -196,11 +209,10 @@ router.get(
         }))
       });
     } catch (error: any) {
-      console.error('Error in GET /citizen-lookup/:id/family:', error);
+      console.error('Error in GET /citizen-lookup/:id/family:', error?.code || error?.name || 'erro');
       return res.status(500).json({
         success: false,
-        error: 'Erro ao buscar membros da família',
-        message: error.message
+        error: 'Erro ao buscar membros da família'
       });
     }
   }
@@ -212,7 +224,7 @@ router.get(
  */
 router.post(
   '/validate',
-  requireMinRole(UserRole.USER),
+  requirePermission('protocols:create') as any,
   async (req, res) => {
     try {
       const { citizenId } = req.body;
@@ -232,11 +244,10 @@ router.post(
         data: validation
       });
     } catch (error: any) {
-      console.error('Error in POST /citizen-lookup/validate:', error);
+      console.error('Error in POST /citizen-lookup/validate:', error?.code || error?.name || 'erro');
       return res.status(500).json({
         success: false,
-        error: 'Erro ao validar cidadão',
-        message: error.message
+        error: 'Erro ao validar cidadão'
       });
     }
   }

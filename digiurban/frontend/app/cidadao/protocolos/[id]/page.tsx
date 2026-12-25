@@ -73,7 +73,6 @@ export default function ProtocolDetailsPage() {
       // Buscar protocolo básico
       const data = await apiRequest(`/citizen/protocols/${params.id}`);
 
-      console.log('[ProtocolDetails] Resposta da API:', data);
 
       if (data.protocol) {
         const protocolWithHistory: CitizenProtocol = {

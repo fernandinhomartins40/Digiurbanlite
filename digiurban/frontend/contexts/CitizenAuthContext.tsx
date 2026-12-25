@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { registerNativePush, unregisterNativePush } from '@/lib/native-app';
+import { clearCachedResponses } from '@/lib/clear-device-data';
 import type { Address } from '@/shared/types/address.types';
 
 interface TenantInfo {
@@ -313,6 +314,7 @@ export function CitizenAuthProvider({ children }: { children: React.ReactNode })
     } catch (error) {
       console.error('Erro ao fazer logout:', error);
     } finally {
+      void clearCachedResponses();
       setTenantId(null);
       setTenant(null);
       setCitizen(null);

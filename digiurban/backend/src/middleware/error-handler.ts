@@ -15,20 +15,11 @@ import { logError, logger } from '../config/logger.config';
  * IMPORTANTE: Deve ser registrado por último no app.ts (depois de todas as rotas)
  */
 /**
- * O corpo da requisição vai para o arquivo de log: nunca gravar fotos (biometria,
- * documentos), senhas nem tokens — dado sensível em log é vazamento (LGPD art. 46).
+ * O registro guarda só os NOMES dos campos: valor em arquivo de log é vazamento
+ * (LGPD art. 46), e lista de nomes proibidos sempre esquece algum.
  */
-function redactBody(body: unknown): unknown {
-  if (!body || typeof body !== 'object') return body;
-  const sensitive = /password|senha|token|secret|frames?|image|base64|embedding|vector|cpf|document/i;
-  const output: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(body as Record<string, unknown>)) {
-    if (sensitive.test(key)) output[key] = '[omitido]';
-    else if (typeof value === 'string' && value.length > 300) output[key] = `[texto com ${value.length} caracteres]`;
-    else output[key] = value;
-  }
-  return output;
-}
+const keysOf = (value: unknown): string[] | undefined =>
+  value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).slice(0, 60) : undefined;
 
 export const errorHandler = (
   err: Error,
@@ -46,9 +37,9 @@ export const errorHandler = (
   // ✅ LOG ESTRUTURADO com Winston (persistido em arquivo)
   logError(err, req, {
     statusCode,
-    body: redactBody(req.body),
-    params: req.params,
-    query: req.query
+    bodyKeys: keysOf(req.body),
+    paramKeys: keysOf(req.params),
+    queryKeys: keysOf(req.query)
   });
 
   // Se headers já foram enviados, delegar para handler padrão do Express

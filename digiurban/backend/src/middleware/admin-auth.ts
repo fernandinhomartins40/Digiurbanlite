@@ -136,6 +136,10 @@ export const adminAuthMiddleware = async (
 /**
  * Factory para middleware de verificação de permissões específicas
  */
+/** Para rota em que a permissão depende do que foi pedido */
+export const hasPermission = (user: { role: UserRole }, permission: string): boolean =>
+  hasPermissionToken(getRolePermissions(user.role), permission);
+
 export const requirePermission = (permission: string) => {
   return (req: Request, res: Response, next: NextFunction): void => {
     const { user } = req as AuthenticatedRequest;

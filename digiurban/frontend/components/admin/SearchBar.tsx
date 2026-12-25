@@ -61,6 +61,8 @@ export function SearchBar({ items = [], placeholder = 'Buscar funcionalidades...
 
   // Salvar busca recente
   const saveRecentSearch = (search: string) => {
+    // CPF, telefone e e-mail não ficam guardados neste computador
+    if (search.replace(/\D/g, '').length >= 6 || search.includes('@')) return
     const updated = [search, ...recentSearches.filter((s) => s !== search)].slice(0, 5)
     setRecentSearches(updated)
     localStorage.setItem('admin-recent-searches', JSON.stringify(updated))

@@ -46,6 +46,7 @@ export class CitizenLookupService {
       },
       include: {
         familyAsHead: {
+          where: { status: 'ACTIVE' },
           include: {
             member: {
               select: {
@@ -80,6 +81,7 @@ export class CitizenLookupService {
       where: { id },
       include: {
         familyAsHead: {
+          where: { status: 'ACTIVE' },
           include: {
             member: {
               select: {
@@ -138,7 +140,8 @@ export class CitizenLookupService {
   async getFamilyMembers(citizenId: string): Promise<FamilyComposition[]> {
     return await this.prisma.familyComposition.findMany({
       where: {
-        headId: citizenId
+        headId: citizenId,
+        status: 'ACTIVE'
       },
       include: {
         member: {

@@ -131,7 +131,7 @@ export async function processProtocolCitizenLinks(
           if (citizen) {
             linkedCitizenId = citizen.id;
           } else {
-            console.warn(`⚠️ [protocol-citizen-links] Cidadão com nome "${formData[name]}" e nascimento "${formData[birthDate]}" não encontrado`);
+            console.warn(`⚠️ [protocol-citizen-links] Cidadão não encontrado pelo nome e nascimento informados`);
           }
         }
       }

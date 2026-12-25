@@ -14,6 +14,7 @@ import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { adminAuthMiddleware, requirePermission } from '../middleware/admin-auth';
 import { citizenAuthMiddleware } from '../middleware/citizen-auth';
 import type { FieldSuggestion } from '../services/assist/types';
+import { logAuditEvent } from '../utils/audit-logger';
 import { Channel, MAX_TEXT, MIN_TEXT, UnderstandError, UnderstandInput, understandRequest } from '../services/assist/understand.service';
 
 const router = Router();
@@ -66,7 +67,10 @@ async function answer(req: Request, res: Response, citizenId: string, channel: C
       documentSuggestions: documentSuggestionsOf(body.documentSuggestions),
       filled: idsOf(body.filled, 200),
     };
-    res.json({ success: true, data: await understandRequest(citizenId, input, channel) });
+    const data = await understandRequest(citizenId, input, channel);
+    // o servidor recebe dados do cadastro da pessoa: fica registrado
+    if (channel.kind === 'STAFF') await logAuditEvent({ citizenId, userId: channel.userId, action: 'CITIZEN_ASSIST_PREFILL', resource: 'CITIZEN', success: true });
+    res.json({ success: true, data });
   } catch (error) {
     if (error instanceof UnderstandError) return res.status(error.statusCode).json({ error: error.message });
     // só o tipo do erro: nada do que foi escrito vai para o log

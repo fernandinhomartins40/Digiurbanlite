@@ -30,17 +30,12 @@ const withPWA = require('@ducanh2912/next-pwa').default({
         handler: 'NetworkOnly',
       },
       {
-        // Fichas e cópia dos dados do cidadão: nunca deixar cópia aberta no aparelho.
-        // Precisa vir antes da regra geral de /api.
-        urlPattern: /^https?:\/\/.*\/api\/citizen\/(data-cards|auth\/my-data).*/,
-        handler: 'NetworkOnly',
-      },
-      {
-        // ✅ CORRIGIDO: NÃO cachear rotas administrativas autenticadas
-        urlPattern: /^https?:\/\/.*\/api\/(?!admin|auth|protocols|chamados).*/,
+        // Só respostas públicas, iguais para todos, podem ficar guardadas no aparelho.
+        // Rota nova com dado de pessoa já nasce fora desta lista.
+        urlPattern: /^https?:\/\/[^/]+\/api\/(public\/(?!validate)|maps\/config).*/,
         handler: 'NetworkFirst',
         options: {
-          cacheName: 'api-cache',
+          cacheName: 'api-public',
           networkTimeoutSeconds: 10,
           expiration: {
             maxEntries: 50,
@@ -52,8 +47,8 @@ const withPWA = require('@ducanh2912/next-pwa').default({
         },
       },
       {
-        // ✅ NOVO: Rotas admin sempre buscar do servidor (NetworkOnly)
-        urlPattern: /^https?:\/\/.*\/api\/(admin|auth|protocols|chamados).*/,
+        // O resto da API nunca deixa cópia no aparelho
+        urlPattern: /^https?:\/\/[^/]+\/api\/.*/,
         handler: 'NetworkOnly',
       },
       {

@@ -360,9 +360,6 @@ export class NodeExecutors {
         Array.isArray(userInputRaw) ? userInputRaw[0] : String(userInputRaw)
       );
 
-      console.log('[NodeExecutors.executeMenu] Input do usuário:', {
-        options: options.length
-      });
 
       // Tenta fazer matching inteligente com as opções
       let matchedOption: MenuOption | undefined;
@@ -423,7 +420,7 @@ export class NodeExecutors {
         };
       }
 
-      console.log('[NodeExecutors.executeMenu] Opção matched:', matchedOption);
+      console.log('[NodeExecutors.executeMenu] Opção matched:', matchedOption.id);
 
       // Salva seleção no estado
       const saveAs = config.saveAs || node.id;

@@ -4,7 +4,7 @@
  *   GET  /api/admin/citizen-cards/:citizenId/for-service/:serviceId   { kinds, options: [{ card, suggestions }] }
  *   POST /api/admin/citizen-cards/:citizenId/drafts                   { serviceId, formData } → { drafts }
  *   POST /api/admin/citizen-cards/:citizenId                          { kind, label?, data, serviceId } → 201 { card }
- *   POST /api/admin/citizen-cards/:citizenId/:cardId/confirm          → { card }
+ *   POST /api/admin/citizen-cards/:citizenId/:cardId/confirm          → { ok }
  *   POST /api/admin/citizen-cards/:citizenId/:cardId/used             { protocolId } → { ok }
  *
  * O servidor NÃO navega pelas fichas: só vê as que servem ao serviço escolhido,
@@ -57,7 +57,14 @@ router.get('/:citizenId/for-service/:serviceId', attend('Não foi possível carr
       success: true,
     });
   }
-  return res.json(result);
+  // só o que este serviço usa: a ficha inteira não sai
+  return res.json({
+    kinds: result.kinds,
+    options: result.options.map(({ card, suggestions }) => ({
+      card: { id: card.id, kind: card.kind, label: card.label, needsConfirmation: card.needsConfirmation, confirmedAt: card.confirmedAt },
+      suggestions,
+    })),
+  });
 }));
 
 router.post('/:citizenId/drafts', attend('Não foi possível conferir o que guardar', async ({ citizenId }, req, res) => {
@@ -73,9 +80,10 @@ router.post('/:citizenId', attend('Não foi possível guardar a ficha', async ({
   return res.status(201).json({ card: await createCard(citizenId, { kind, label, data, source: 'STAFF', serviceId }) });
 }));
 
-router.post('/:citizenId/:cardId/confirm', attend('Não foi possível confirmar a ficha', async ({ citizenId }, req, res) =>
-  res.json({ card: await confirmCard(citizenId, String(req.params.cardId)) })
-));
+router.post('/:citizenId/:cardId/confirm', attend('Não foi possível confirmar a ficha', async ({ citizenId }, req, res) => {
+  await confirmCard(citizenId, String(req.params.cardId));
+  return res.json({ ok: true });
+}));
 
 router.post('/:citizenId/:cardId/used', attend('Não foi possível registrar o uso da ficha', async ({ citizenId, userId }, req, res) => {
   const protocolId = textOf(req.body?.protocolId);

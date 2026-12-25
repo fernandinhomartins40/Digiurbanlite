@@ -469,7 +469,8 @@ export class FlowEngineService {
    * Processa mensagem do usuário
    */
   async processMessage(citizenId: string, message: any, conversationId?: string) {
-    console.log('[FlowEngineService.processMessage]', { citizenId, message, conversationId });
+    // nunca o conteúdo: é a conversa do cidadão
+    console.log('[FlowEngineService.processMessage]', { conversationId, tipo: typeof message, tamanho: typeof message === 'string' ? message.length : undefined });
 
     // 1. Buscar/criar conversa
     if (!conversationId) {

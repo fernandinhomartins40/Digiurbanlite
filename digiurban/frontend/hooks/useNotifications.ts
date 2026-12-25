@@ -78,7 +78,6 @@ export function useNotifications(): UseNotificationsResult {
       eventSource.onmessage = (event) => {
         try {
           const notification: NotificationEvent = JSON.parse(event.data);
-          console.log('[SSE] 📨 Notificação recebida:', notification);
 
           handleNotification(notification);
         } catch (error) {

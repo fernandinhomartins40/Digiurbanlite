@@ -9,6 +9,7 @@
  * ✅ Sanitização de dados sensíveis
  */
 
+import { safeUrl } from '../utils/safe-url';
 import winston from 'winston';
 import DailyRotateFile from 'winston-daily-rotate-file';
 import path from 'path';
@@ -229,7 +230,7 @@ export const log = {
 export const logRequest = (req: any, statusCode?: number, responseTime?: number) => {
   httpLogger.info('HTTP Request', {
     method: req.method,
-    url: req.originalUrl || req.url,
+    url: safeUrl(req.originalUrl || req.url),
     statusCode,
     responseTime: responseTime ? `${responseTime}ms` : undefined,
     ip: req.ip || req.connection?.remoteAddress,
@@ -251,7 +252,7 @@ export const logError = (error: Error, req?: any, additionalContext?: any) => {
     },
     request: req ? {
       method: req.method,
-      url: req.originalUrl || req.url,
+      url: safeUrl(req.originalUrl || req.url),
       ip: req.ip,
       userId: req.user?.id
     } : undefined,

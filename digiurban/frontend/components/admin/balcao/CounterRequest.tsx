@@ -173,10 +173,10 @@ export function CounterRequest(props: CounterRequestProps) {
   }
 
   const confirmCard = async (cardId: string) => {
-    const { card } = await counterCalls.confirmCard(api, citizen.id, cardId)
+    await counterCalls.confirmCard(api, citizen.id, cardId)
     if (!alive.current) return
     setCards((list) =>
-      list.map((option) => (option.card.id === cardId ? { card, suggestions: option.suggestions.map((item) => ({ ...item, confidence: 'HIGH' as const })) } : option))
+      list.map((option) => (option.card.id === cardId ? { card: { ...option.card, needsConfirmation: false }, suggestions: option.suggestions.map((item) => ({ ...item, confidence: 'HIGH' as const })) } : option))
     )
   }
 

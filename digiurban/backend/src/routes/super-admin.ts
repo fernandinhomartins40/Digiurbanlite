@@ -974,8 +974,6 @@ router.post('/users', adminAuthMiddleware, superAdminOnly, async (req: Request, 
       isActive
     } = req.body;
 
-    console.log('[USERS] Criando novo usuário:', email);
-
     // Verificar se email já existe
     const normalizedEmail = normalizeEmail(email) || email;
 

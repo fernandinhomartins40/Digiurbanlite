@@ -90,9 +90,8 @@ export class FlowEngine {
     conversationId?: string
   ): Promise<BotResponse> {
     console.log('[FlowEngine.processMessage] Iniciando processamento:', {
-      citizenId,
-      userInput,
       conversationId,
+      tipo: typeof userInput,
     });
 
     // Busca execucao ativa
@@ -282,7 +281,7 @@ export class FlowEngine {
 
     // Atualiza estado se houver
     if (result.stateUpdates) {
-      console.log('[FlowEngine.processMessage] Atualizando estado:', JSON.stringify(result.stateUpdates, null, 2));
+      console.log('[FlowEngine.processMessage] Atualizando estado:', Object.keys(result.stateUpdates));
       await this.stateManager.updateExecution(execution.id, {
         stateUpdates: result.stateUpdates,
         addToHistory: currentNode.id,
@@ -293,7 +292,6 @@ export class FlowEngine {
       const reloadedExecution = await this.stateManager.getExecution(execution.id);
       if (reloadedExecution) {
         execution = reloadedExecution;
-        console.log('[FlowEngine.processMessage] Estado recarregado do banco:', JSON.stringify(execution.state, null, 2));
       }
     }
 
@@ -400,7 +398,7 @@ export class FlowEngine {
 
     // Atualiza estado
     if (result.stateUpdates) {
-      console.log('[FlowEngine.executeCurrentNode] Atualizando estado:', JSON.stringify(result.stateUpdates, null, 2));
+      console.log('[FlowEngine.executeCurrentNode] Atualizando estado:', Object.keys(result.stateUpdates));
       await this.stateManager.updateExecution(execution.id, {
         stateUpdates: result.stateUpdates,
       });
@@ -410,7 +408,6 @@ export class FlowEngine {
       const reloadedExecution = await this.stateManager.getExecution(execution.id);
       if (reloadedExecution) {
         execution = reloadedExecution;
-        console.log('[FlowEngine.executeCurrentNode] Estado recarregado do banco:', JSON.stringify(execution.state, null, 2));
       }
     }
 

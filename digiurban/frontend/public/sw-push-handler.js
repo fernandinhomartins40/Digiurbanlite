@@ -85,3 +85,8 @@ self.addEventListener('notificationclose', (event) => {
 });
 
 console.log('[SW] Push handlers registered');
+
+// Versões antigas guardavam respostas com dado pessoal: apaga ao atualizar.
+self.addEventListener('activate', (event) => {
+  event.waitUntil(caches.delete('api-cache'));
+});

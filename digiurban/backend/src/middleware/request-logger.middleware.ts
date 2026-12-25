@@ -12,6 +12,7 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { logRequest, httpLogger } from '../config/logger.config';
+import { safeUrl } from '../utils/safe-url';
 
 /**
  * Middleware que loga todas as requisições HTTP
@@ -49,7 +50,7 @@ export const requestLoggerMiddleware = (
     // Dados da requisição
     const logData: any = {
       method: req.method,
-      url: req.originalUrl || req.url,
+      url: safeUrl(req.originalUrl || req.url),
       statusCode,
       responseTime: `${responseTime}ms`,
       ip: req.ip || req.socket.remoteAddress,
@@ -83,7 +84,7 @@ export const requestLoggerMiddleware = (
 
       // Log de query params e body para debugging (sanitizado)
       if (req.query && Object.keys(req.query).length > 0) {
-        logData.queryParams = req.query;
+        logData.queryKeys = Object.keys(req.query);
       }
 
       if (req.body && Object.keys(req.body).length > 0) {
@@ -100,7 +101,7 @@ export const requestLoggerMiddleware = (
     }
     // Log de redirecionamento
     else if (statusCode >= 300 && statusCode < 400) {
-      logData.redirectTo = res.get('location');
+      logData.redirectTo = safeUrl(res.get('location'));
       httpLogger.info('HTTP Redirect', logData);
     }
   });

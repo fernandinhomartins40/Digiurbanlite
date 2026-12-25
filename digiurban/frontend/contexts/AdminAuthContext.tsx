@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { registerNativePush, unregisterNativePush } from '@/lib/native-app'
+import { clearCachedResponses } from '@/lib/clear-device-data'
 import { getFullApiUrl } from '@/lib/api-config'
 import { ROLE_HIERARCHY, ROLE_DISPLAY_NAMES, type UserRoleType } from '@/types/roles'
 
@@ -281,6 +282,7 @@ export function AdminAuthProvider({ children }: AdminAuthProviderProps) {
     } catch (err) {
       console.error('Erro ao fazer logout:', err)
     } finally {
+      void clearCachedResponses()
       // Limpar estado local (httpOnly cookie é limpo pelo backend)
       setUser(null)
       setStats(null)
