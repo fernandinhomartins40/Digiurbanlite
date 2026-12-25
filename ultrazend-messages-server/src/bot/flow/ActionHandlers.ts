@@ -153,7 +153,7 @@ const buildInteractionOptions = (interactions: any[]) =>
 export const searchServices: ActionHandler = async (params, _context) => {
   const { query, category, limit = 10 } = params;
   try {
-    console.log('[ActionHandlers.searchServices] Buscando serviços, query:', query, 'category:', category, 'limit:', limit);
+    console.log('[ActionHandlers.searchServices] Buscando serviços, category:', category, 'limit:', limit);
     const result = ensureArray(await integration.searchServices(query, category, limit));
     console.log('[ActionHandlers.searchServices] Serviços retornados:', result.length);
 
@@ -912,6 +912,7 @@ export const processFormSchema: ActionHandler = async (params, _context) => {
         requiresSpecificLocation: service.requiresSpecificLocation,
         locationLabel: service.locationLabel,
         department: service.department,
+        moduleType: service.moduleType,
       },
       requiresDocuments: service.requiresDocuments,
       requiredDocuments: requiredDocs,

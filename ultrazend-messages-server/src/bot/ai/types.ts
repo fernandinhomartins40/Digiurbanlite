@@ -116,6 +116,8 @@ export interface CitizenAiSessionState {
   legacyFallbackCount?: number;
   /** tocou "Descrever com minhas palavras": a próxima mensagem é a descrição do pedido */
   awaitingDescription?: boolean;
+  /** últimas frases livres (nunca respostas de campo): histórico enviado à IA; limpo ao começar um pedido */
+  recentTexts?: string[];
   /** estado das etapas de autoatendimento (perfil, avaliação, documentos...) */
   selfService?: {
     profileField?: string;

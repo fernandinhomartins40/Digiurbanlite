@@ -7,6 +7,7 @@ import { getDigiUrbanIntegration } from '../DigiUrbanIntegration';
 import { CitizenAiDecision, CitizenAiSessionState, CitizenAiStage } from './types';
 import { detectReservedAction } from '../ReservedKeywords';
 import { CitizenSelfService, SELF_SERVICE_STAGES, SelfServiceTool } from './CitizenSelfService';
+import { AiArea, AiCallContext, areaOfService, isBlockedForAi, knownFromForm } from './privacy';
 import { botConfig, botFaqs, botMenuOptions, ensureBotKnowledge } from './botKnowledge';
 
 const QUICK_ACTIONS: MenuOption[] = [
@@ -108,6 +109,11 @@ const CORRECTION_PATTERNS = ['corrigir', 'corrija', 'alterar', 'altere', 'mudar'
 
 const CONTINUE_PATTERNS = ['continuar', 'continue', 'seguir', 'prosseguir', 'manter atendimento'];
 
+/** Etapas em que a pessoa escreve livremente: só estas frases servem de histórico para a IA */
+const FREE_TEXT_STAGES: CitizenAiStage[] = ['triage', 'awaiting_request_mode', 'awaiting_service_selection'];
+/** Etapas de um pedido em preenchimento: fora delas, o serviço guardado é de um pedido anterior */
+const REQUEST_STAGES: CitizenAiStage[] = ['collecting_fields', 'awaiting_documents', 'awaiting_review_confirmation', 'awaiting_correction_field'];
+
 type ExecutionLike = FlowExecution & { flow?: { id: string; name: string } | null };
 type FieldDef = { id: string; label: string; type?: string; required?: boolean; options?: Array<{ id?: string; label?: string; value?: string }> };
 
@@ -147,8 +153,14 @@ export class CitizenAiOrchestrator {
   }
 
   private async processTextTurn(execution: FlowExecution, params: { message: string; recentMessages: string[] }): Promise<CitizenAiDecision> {
-    const session = this.getSessionState(execution);
     const message = params.message.trim();
+    let session = this.getSessionState(execution);
+    // O histórico da conversa (params.recentMessages) traz respostas de campos e
+    // dados mostrados pelo bot. Para a IA vão só as frases livres mais recentes.
+    const history = session.recentTexts || [];
+    if (FREE_TEXT_STAGES.includes(session.stage) && message.length <= 500 && !/^[a-z0-9_-]*$/.test(message)) {
+      session = { ...session, recentTexts: [...history, message].slice(-3) };
+    }
 
     // ── Palavras reservadas globais (prioridade máxima) ──────────────────────
     const reservedAction = detectReservedAction(message);
@@ -269,7 +281,7 @@ export class CitizenAiOrchestrator {
     if (session.stage === 'awaiting_documents') return { session, response: { message: 'Ainda estou aguardando o envio dos documentos obrigatorios.', messageType: 'text', metadata: this.meta(execution, session, true) } };
     if (session.stage === 'paused_human') return { session, response: { message: 'Sua conversa esta pausada para atendimento humano. Aguarde um servidor assumir.', messageType: 'text', metadata: this.meta(execution, session, false, { paused: true }) } };
 
-    return this.handleTriage(execution, session, message, params.recentMessages);
+    return this.handleTriage(execution, session, message, history);
   }
 
   async processUpload(params: { citizenId: string; flowId: string; conversationId: string; files: Array<Record<string, unknown>>; existingExecution?: ExecutionLike | null }): Promise<CitizenAiDecision> {
@@ -430,7 +442,7 @@ export class CitizenAiOrchestrator {
 
     this.stats.aiTurns += 1;
     const analysis = (await citizenAiClient.analyzeTurn({
-      citizenId: execution.citizenId,
+      ...this.aiContext(execution, session),
       message,
       recentMessages,
       sessionContext: this.buildSessionContext(session),
@@ -582,7 +594,7 @@ export class CitizenAiOrchestrator {
         if (semantic?.suggestions.length) services = semantic.suggestions;
       } else if (services.length > 1) {
         // Vários resultados: o mais provável vem primeiro
-        const ranked = await citizenAiClient.matchService({ message: userMessage, services: services.map((s) => ({ id: s.id, label: s.label, description: s.description })) });
+        const ranked = await citizenAiClient.matchService({ ...this.candidatesContext(execution, services), message: userMessage, services: services.map((s) => ({ id: s.id, label: s.label, description: s.description })) });
         const first = ranked?.selectedId || ranked?.top[0];
         if (first) services = [...services.filter((s) => s.id === first), ...services.filter((s) => s.id !== first)];
       }
@@ -602,7 +614,7 @@ export class CitizenAiOrchestrator {
           next,
           userMessage,
           [],
-          `A busca interna por servicos para "${searchQuery}" nao retornou resultado exato.`
+          'A busca interna por servicos nao retornou resultado exato.'
         );
       }
       return {
@@ -647,7 +659,7 @@ export class CitizenAiOrchestrator {
     let selectedId = this.findOptionByInput(userMessage, candidates)?.id;
     if (!selectedId && citizenAiClient.available()) {
       this.stats.aiTurns += 1;
-      const selection = await citizenAiClient.selectService({ citizenId: execution.citizenId, message: userMessage, candidates: candidates.map((c) => ({ id: c.id, label: c.label, description: c.description })) });
+      const selection = await citizenAiClient.selectService({ ...this.candidatesContext(execution, candidates, session.selectedDepartmentName), message: userMessage, candidates: candidates.map((c) => ({ id: c.id, label: c.label, description: c.description })) });
       if (selection?.selectedId && selection.confidence >= 0.55) selectedId = selection.selectedId;
     }
 
@@ -680,13 +692,20 @@ export class CitizenAiOrchestrator {
     }
 
     const questions = Array.isArray(schemaResult.questions) ? schemaResult.questions as FieldDef[] : [];
+    // "modulo" do serviço só vem na lista da busca; ajuda a saber se a área usa IA
+    const listed = candidates.find((item) => item.id === selectedServiceId)?.metadata?.service as Record<string, unknown> | undefined;
+    const service = schemaResult.service && typeof schemaResult.service === 'object'
+      ? { ...(listed?.moduleType ? { moduleType: listed.moduleType } : {}), ...schemaResult.service } as Record<string, unknown>
+      : undefined;
+    const area = areaOfService(service);
     if (questions.length) this.stats.aiTurns += 1;
     const extraction = questions.length ? await citizenAiClient.extractFields({
       citizenId: execution.citizenId,
+      area,
+      blocked: isBlockedForAi(area, questions),
       message: userMessage,
       serviceName: String(schemaResult.service?.name || 'servico'),
       fields: questions,
-      sessionContext: this.buildSessionContext(session),
     }) : null;
     const collectedFormData = extraction?.values || {};
     const pendingFieldIds = questions.filter((f) => f.required !== false).map((f) => f.id).filter((id) => collectedFormData[id] === undefined);
@@ -697,11 +716,12 @@ export class CitizenAiOrchestrator {
       serviceCandidates: [],
       selectedServiceId,
       selectedServiceName: String(schemaResult.service?.name || candidates.find((item) => item.id === selectedServiceId)?.label || 'Servico'),
-      selectedServiceData: schemaResult.service && typeof schemaResult.service === 'object' ? schemaResult.service as Record<string, unknown> : undefined,
+      selectedServiceData: service,
+      recentTexts: [],
       formSchemaData: schemaResult as Record<string, unknown>,
       collectedFormData,
       pendingFieldIds,
-      description: extraction?.description || (questions.length === 0 && userMessage.length >= 10 ? userMessage : session.description),
+      description: extraction?.description || (questions.length === 0 && userMessage.length >= 10 ? userMessage : undefined), // nunca herda a descrição de um pedido anterior
       uploadedDocuments: session.uploadedDocuments || [],
     };
 
@@ -775,11 +795,11 @@ export class CitizenAiOrchestrator {
     if (userMessage.trim().length >= 25 && pendingFields.length > 1 && citizenAiClient.available()) {
       this.stats.aiTurns += 1;
       const multi = await citizenAiClient.extractFields({
-        citizenId: execution.citizenId,
+        ...this.aiContext(execution, session),
         message: userMessage,
         serviceName: session.selectedServiceName || 'servico',
         fields: pendingFields.slice(0, 8),
-        sessionContext: this.buildSessionContext(session),
+        currentQuestion: currentField.label,
       });
       const filled = Object.entries(multi?.values || {}).filter(([id, v]) => pendingFields.some((f) => f.id === id) && v !== undefined && v !== null && v !== '');
       if (filled.length > 1 || (filled.length === 1 && filled[0][0] === currentField.id)) {
@@ -798,11 +818,10 @@ export class CitizenAiOrchestrator {
     const parsedValue = this.parseFieldValue(currentField, userMessage);
     if (parsedValue === undefined) this.stats.aiTurns += 1;
     const extraction = parsedValue === undefined ? await citizenAiClient.extractFields({
-      citizenId: execution.citizenId,
+      ...this.aiContext(execution, session),
       message: userMessage,
       serviceName: session.selectedServiceName || 'servico',
       fields: [currentField],
-      sessionContext: this.buildSessionContext(session),
     }) : null;
     const value = parsedValue !== undefined ? parsedValue : extraction?.values?.[currentField.id];
     if (value === undefined || value === null || value === '') return { session, response: this.buildFieldPrompt(execution, session, currentField, 'Nao consegui preencher esse dado com seguranca.') };
@@ -1460,9 +1479,8 @@ export class CitizenAiOrchestrator {
     if ((!fieldId || value === undefined) && citizenAiClient.available()) {
       this.stats.aiTurns += 1;
       const aiCorrection = await citizenAiClient.extractCorrection({
-        citizenId: execution.citizenId,
+        ...this.aiContext(execution, session),
         message: userMessage,
-        serviceName: session.selectedServiceName || 'servico',
         fields: correctableFields,
         sessionContext: this.buildSessionContext(session),
       });
@@ -2165,7 +2183,7 @@ export class CitizenAiOrchestrator {
     const catalog = (Array.isArray(list.services) ? list.services : Array.isArray(list.options) ? list.options : []) as MenuOption[];
     if (catalog.length < 2) return null;
     this.stats.aiTurns += 1;
-    const match = await citizenAiClient.matchService({ message: userMessage, services: catalog.map((s) => ({ id: s.id, label: s.label, description: s.description })) });
+    const match = await citizenAiClient.matchService({ citizenId: execution.citizenId, message: userMessage, services: catalog.map((s) => ({ id: s.id, label: s.label, description: s.description })) });
     if (!match) return null;
     const suggestions = match.top.map((id) => catalog.find((s) => s.id === id)).filter((s): s is MenuOption => Boolean(s));
     return { selectedId: match.selectedId, suggestions, catalog };
@@ -2198,7 +2216,7 @@ export class CitizenAiOrchestrator {
     if (citizenAiClient.available()) {
       this.stats.aiTurns += 1;
       const guidance = await citizenAiClient.generateGuidance({
-        citizenId: execution.citizenId,
+        ...this.aiContext(execution, session),
         message,
         recentMessages,
         sessionContext: this.buildSessionContext(session),
@@ -2234,24 +2252,44 @@ export class CitizenAiOrchestrator {
     return { session: next, response: this.buildCorrectionMenu(execution, next, 'Posso corrigir dados quando existe uma solicitacao em andamento.') };
   }
 
+  /** Situação do atendimento para a IA: só nomes de campos, nunca o que foi respondido */
   private buildSessionContext(session: CitizenAiSessionState): string {
-    const pendingLabels = this.getCorrectableFields(session)
-      .filter((field) => (session.pendingFieldIds || []).includes(field.id))
-      .map((field) => field.label);
-    const collected = Object.entries(session.collectedFormData || {})
-      .slice(0, 8)
-      .map(([key, value]) => `${key}=${String(value)}`)
-      .join('; ');
+    if (!REQUEST_STAGES.includes(session.stage)) return `etapa=${session.stage}`;
+    const fields = this.getFormQuestions(session);
+    const collected = session.collectedFormData || {};
+    const state = fields
+      .filter((field) => collected[field.id] !== undefined || (session.pendingFieldIds || []).includes(field.id))
+      .slice(0, 20)
+      .map((field) => `${field.label}: ${collected[field.id] !== undefined ? 'preenchido' : 'falta'}`);
 
     return [
-      `stage=${session.stage}`,
+      `etapa=${session.stage}`,
       session.selectedServiceName ? `servico=${session.selectedServiceName}` : undefined,
       session.currentFieldLabel ? `pergunta_atual=${session.currentFieldLabel}` : undefined,
-      pendingLabels.length ? `pendentes=${pendingLabels.join(', ')}` : undefined,
+      state.length ? `campos=${state.join('; ')}` : undefined,
+      // texto livre: o backend filtra antes de sair
       session.description ? `descricao=${session.description}` : undefined,
-      collected ? `dados=${collected}` : undefined,
-      session.protocolNumber ? `protocolo=${session.protocolNumber}` : undefined,
     ].filter(Boolean).join(' | ');
+  }
+
+  /** Cidadão, serviço e respostas já dadas, que o backend troca por código antes da IA */
+  private aiContext(execution: FlowExecution, session: CitizenAiSessionState): AiCallContext {
+    if (!REQUEST_STAGES.includes(session.stage)) return { citizenId: execution.citizenId };
+    const fields = this.getFormQuestions(session);
+    const values = session.collectedFormData || {};
+    const area: AiArea = areaOfService({ name: session.selectedServiceName, ...(session.selectedServiceData || {}) });
+    return { citizenId: execution.citizenId, area, blocked: isBlockedForAi(area, fields, values), known: knownFromForm(fields, values) };
+  }
+
+  /** Escolha entre serviços: se algum é de área sem IA, a pessoa escolhe na lista */
+  private candidatesContext(execution: FlowExecution, candidates: MenuOption[], departmentName?: string): AiCallContext {
+    const areas = candidates.map((item) => {
+      const service = item.metadata?.service as any;
+      return service ? areaOfService(service) : { departmentName, serviceName: item.label };
+    });
+    const departments = new Set(areas.map((a) => a.departmentName));
+    const shared = departments.size === 1 ? areas[0]?.departmentName : undefined;
+    return { citizenId: execution.citizenId, blocked: areas.some((a) => isBlockedForAi(a)), area: shared ? { departmentName: shared } : undefined };
   }
 
   private buildProtocolFingerprint(session: CitizenAiSessionState): string {

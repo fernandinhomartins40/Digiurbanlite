@@ -361,9 +361,7 @@ export class NodeExecutors {
       );
 
       console.log('[NodeExecutors.executeMenu] Input do usuário:', {
-        raw: userInputRaw,
-        normalized: normalizedInput,
-        options: options.map(o => ({ id: o.id, label: o.label }))
+        options: options.length
       });
 
       // Tenta fazer matching inteligente com as opções
