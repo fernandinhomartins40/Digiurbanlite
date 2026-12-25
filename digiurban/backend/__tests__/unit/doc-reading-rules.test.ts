@@ -68,6 +68,11 @@ describe('leitura de documentos — regras', () => {
     expect(kindMatches('CPF', 'CNH')).toBe(true);
     expect(kindMatches('COMPROVANTE_RESIDENCIA', 'RG')).toBe(false);
     expect(kindMatches('RG', 'DESCONHECIDO')).toBeNull();
+    expect(kindMatches(expectedKindOf('IDENTIDADE'), 'CNH', 'IDENTIDADE')).toBe(true);
+    const anyId = 'Documento de identidade (RG, CIN ou CNH)';
+    expect(kindMatches(expectedKindOf(anyId), 'CNH', anyId)).toBe(true);
+    expect(kindMatches(expectedKindOf(anyId), 'CERTIDAO', anyId)).toBe(false);
+    expect(kindMatches(expectedKindOf('rg_frente'), 'CNH', 'rg_frente')).toBe(false);
   });
 
   it('faixa MRZ da CIN: confere os dígitos de controle, em qualquer ordem e com O/0 trocados', () => {

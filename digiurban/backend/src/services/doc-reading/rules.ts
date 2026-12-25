@@ -17,6 +17,7 @@ export type DocKind =
   | 'TITULO_ELEITOR'
   | 'CTPS'
   | 'SUS'
+  | 'CNPJ'
   | 'DESCONHECIDO';
 
 export type MatchResult = 'MATCH' | 'PARTIAL' | 'NO_MATCH' | 'NOT_FOUND';
@@ -31,12 +32,16 @@ export const DOC_KIND_LABEL: Record<DocKind, string> = {
   TITULO_ELEITOR: 'Título de eleitor',
   CTPS: 'Carteira de trabalho',
   SUS: 'Cartão do SUS',
+  CNPJ: 'Cartão CNPJ',
   DESCONHECIDO: 'Não identificado',
 };
 
 export interface EngineLine {
   text: string;
   score: number;
+  /** canto de cima, à esquerda, em pontos da imagem (o motor manda; usado só para achar o valor de cada rótulo) */
+  x?: number;
+  y?: number;
 }
 
 export interface EngineCode {
@@ -74,9 +79,20 @@ const KIND_KEYWORDS: Array<[DocKind, RegExp[]]> = [
   ['SUS', [/CARTAO NACIONAL DE SAUDE/, /SISTEMA UNICO DE SAUDE/, /\bCNS\b/]],
 ];
 
+/** Frases que só aparecem juntas no cartão CNPJ da Receita (duas ou mais = é ele) */
+const CNPJ_CARD_SIGNS = [
+  /CADASTRO NACIONAL DA PESSOA JURIDICA/,
+  /COMPROVANTE DE INSCRICAO E DE SITUACAO/,
+  /TITULO DO ESTABELECIMENTO/,
+  /NOME EMPRESARIAL/,
+  /ATIVIDADE ECONOMICA PRINCIPAL/,
+  /CODIGO E DESCRICAO DA NATUREZA JURIDICA/,
+];
+
 /** Que documento a foto parece ser (pela contagem de palavras-chave) */
 export function detectKind(text: string): DocKind {
   const normalized = normalizeText(text);
+  if (CNPJ_CARD_SIGNS.filter((sign) => sign.test(normalized)).length >= 2) return 'CNPJ';
   let best: DocKind = 'DESCONHECIDO';
   let bestScore = 0;
   for (const [kind, patterns] of KIND_KEYWORDS) {
@@ -110,11 +126,17 @@ export function expectedKindOf(documentType: string | null | undefined): DocKind
 }
 
 /** A foto serve para o documento pedido? (a CIN substitui o RG; RG, CIN e CNH trazem o CPF) */
-export function kindMatches(expected: DocKind | null, detected: DocKind): boolean | null {
+export function kindMatches(expected: DocKind | null, detected: DocKind, documentType?: string | null): boolean | null {
   if (!expected || detected === 'DESCONHECIDO') return null;
   if (expected === detected) return true;
+  // código do catálogo de documentos: aceita RG, CIN ou CNH
+  if (/^\s*IDENTIDADE\b/i.test(documentType || '') && ['RG', 'CIN', 'CNH'].includes(detected)) return true;
+  // o pedido aceita mais de um ("RG, CIN ou CNH"): serve qualquer um que ele cite
+  if (documentType && new RegExp(`\\b${detected}\\b`).test(normalizeText(documentType.replace(/[_-]+/g, ' ')))) return true;
   if (expected === 'RG' && detected === 'CIN') return true;
   if (expected === 'CIN' && detected === 'RG') return true;
+  // há serviço que pede "CPF (empresa: cartão CNPJ)": o cartão CNPJ continua servindo
+  if (expected === 'CPF' && detected === 'CNPJ') return true;
   if (expected === 'CPF' && (detected === 'RG' || detected === 'CIN' || detected === 'CNH')) return true;
   return false;
 }
@@ -371,7 +393,7 @@ export function analyzeReading(
   return {
     detectedKind: detected,
     expectedKind: expected,
-    kindMatches: kindMatches(expected, detected),
+    kindMatches: kindMatches(expected, detected, documentType),
     nameMatch,
     cpfMatch: compareCpf(person.cpf, findCpfs(fullText)),
     birthDateMatch,

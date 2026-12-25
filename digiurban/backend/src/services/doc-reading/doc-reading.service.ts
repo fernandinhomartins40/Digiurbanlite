@@ -47,7 +47,7 @@ export function resolveDocumentFile(stored: string | null | undefined): string |
   return candidates.find((candidate) => fs.existsSync(candidate)) || null;
 }
 
-async function callEngine(image: Buffer): Promise<{ lines: EngineLine[]; codes: EngineCode[]; ms: number }> {
+async function callEngine(image: Buffer, timeoutMs = 60_000): Promise<{ lines: EngineLine[]; codes: EngineCode[]; ms: number }> {
   let response: Response;
   try {
     response = await fetch(`${ENGINE_URL}/v1/read`, {
@@ -57,7 +57,7 @@ async function callEngine(image: Buffer): Promise<{ lines: EngineLine[]; codes: 
         ...(ENGINE_TOKEN ? { Authorization: `Bearer ${ENGINE_TOKEN}` } : {}),
       },
       body: JSON.stringify({ image: image.toString('base64'), codes: true }),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     throw new EngineUnavailable(error instanceof Error ? error.message : 'motor de leitura fora do ar');
@@ -66,6 +66,44 @@ async function callEngine(image: Buffer): Promise<{ lines: EngineLine[]; codes: 
   const body: any = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body?.detail || `motor respondeu ${response.status}`);
   return { lines: body.lines || [], codes: body.codes || [], ms: Number(body.ms) || 0 };
+}
+
+/** Tempo que a pessoa espera, no máximo, com a tela aberta (preparo da foto + leitura) */
+const LIVE_TIMEOUT_MS = 12_000;
+/** Leituras com a pessoa esperando ao mesmo tempo; acima disso responde logo que não deu */
+const LIVE_MAX = 3;
+const LIVE_MAX_PIXELS = 60_000_000;
+let liveReads = 0;
+
+/**
+ * Lê uma foto na hora, com a pessoa esperando (pedido assistido). A foto fica só
+ * na memória: nada é gravado nem escrito em log. Leitura desligada, motor fora do
+ * ar, demora ou imagem ruim = null, e quem chama segue sem a leitura.
+ */
+export async function readImageNow(file: Buffer, timeoutMs = LIVE_TIMEOUT_MS): Promise<{ lines: EngineLine[]; codes: EngineCode[] } | null> {
+  if (liveReads >= LIVE_MAX) return null;
+  liveReads += 1;
+  const deadline = Date.now() + timeoutMs;
+  try {
+    const settings = await getDocScannerSettings();
+    if (!settings.readingEnabled) return null;
+    const image = await sharp(file, { limitInputPixels: LIVE_MAX_PIXELS })
+      .rotate()
+      .resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 90 })
+      .timeout({ seconds: Math.max(1, Math.ceil(timeoutMs / 1000)) })
+      .toBuffer();
+    const left = deadline - Date.now();
+    if (left <= 0) return null;
+    const { lines, codes } = await callEngine(image, left);
+    return { lines, codes };
+  } catch (error) {
+    // só o tipo do erro: a mensagem poderia trazer algo do arquivo
+    console.warn('[doc-reading] leitura na hora não concluída:', error instanceof Error ? error.constructor.name : 'erro');
+    return null;
+  } finally {
+    liveReads -= 1;
+  }
 }
 
 interface ReadTarget {

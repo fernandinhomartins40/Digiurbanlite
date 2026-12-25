@@ -38,6 +38,7 @@ const KIND_LABEL: Record<string, string> = {
   TITULO_ELEITOR: 'Título de eleitor',
   CTPS: 'Carteira de trabalho',
   SUS: 'Cartão do SUS',
+  CNPJ: 'Cartão CNPJ',
   DESCONHECIDO: 'não deu para identificar',
 };
 
