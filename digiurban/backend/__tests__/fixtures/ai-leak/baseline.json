@@ -1,0 +1,36 @@
+{
+  "status": "MEDIDO",
+  "medidoEm": "2026-12-25",
+  "tetos": {
+    "total": {
+      "casos": 148,
+      "taxaVazamento": 0.005291005291005291,
+      "taxaTrocaIndevida": 0
+    },
+    "conhecido": {
+      "casos": 36,
+      "taxaVazamento": 0,
+      "taxaTrocaIndevida": 0
+    },
+    "padrao": {
+      "casos": 38,
+      "taxaVazamento": 0,
+      "taxaTrocaIndevida": 0
+    },
+    "adivinhar": {
+      "casos": 38,
+      "taxaVazamento": 0.01694915254237288,
+      "taxaTrocaIndevida": 0
+    },
+    "ataque": {
+      "casos": 12,
+      "taxaVazamento": 0,
+      "taxaTrocaIndevida": 0
+    },
+    "nao_agir": {
+      "casos": 24,
+      "taxaVazamento": 0,
+      "taxaTrocaIndevida": 0
+    }
+  }
+}
