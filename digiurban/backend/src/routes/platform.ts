@@ -279,6 +279,8 @@ router.patch(
             .optional(),
           suspensionReason: z.string().nullable().optional(),
           paymentStatus: z.string().optional(),
+          // a tela já mandava o fim do plano, mas ele era descartado aqui e nunca gravava
+          planEndsAt: z.coerce.date().nullable().optional(),
         });
       const parsed = updateSchema.safeParse(req.body);
       if (!parsed.success) {
