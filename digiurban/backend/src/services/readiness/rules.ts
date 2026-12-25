@@ -411,13 +411,17 @@ const LOCATION_MODULES = new Set([
   'FISCALIZACAO_POSTURA', 'FISCALIZACAO_SANITARIA',
 ]);
 
-type LocationState = 'NOT_REQUIRED' | 'INFORMED' | 'HOME_ADDRESS' | 'MISSING';
+type LocationState = 'NOT_REQUIRED' | 'INFORMED' | 'HOME_ADDRESS' | 'ANSWERED' | 'MISSING';
 
-function locationState({ protocol, service }: ReadinessInput): LocationState {
+/** A resposta é texto: tira de "Falta algo", mas o ponto no mapa quem marca é a equipe */
+const answeredLocation = (pending: ReadinessPending) =>
+  asObject(pending.metadata).asksLocation === true && (pending.status === 'UNDER_REVIEW' || pending.status === 'RESOLVED');
+
+function locationState({ protocol, service, pendings }: ReadinessInput): LocationState {
   if (!service.requiresSpecificLocation && !LOCATION_MODULES.has(service.moduleType || '')) return 'NOT_REQUIRED';
   if (isFilled(protocol.specificLocation)) return 'INFORMED';
   const hasPlace = (protocol.latitude != null && protocol.longitude != null) || isFilled(protocol.address);
-  if (!hasPlace) return 'MISSING';
+  if (!hasPlace) return pendings.some(answeredLocation) ? 'ANSWERED' : 'MISSING';
   return ['GPS', 'MANUAL_PIN', 'SPECIFIC_LOCATION'].includes(protocol.locationType || '') ? 'INFORMED' : 'HOME_ADDRESS';
 }
 
@@ -665,6 +669,8 @@ export function evaluateReadiness(input: ReadinessInput): ReadinessResult {
     missing.push({ kind: 'LOCATION', label: 'Local do pedido', reason: 'NOT_SENT' });
   } else if (place === 'HOME_ADDRESS') {
     add('LOCATION', 'Local', 'WARN', 'O local é o endereço do cadastro. Confira se é lá mesmo.');
+  } else if (place === 'ANSWERED') {
+    add('LOCATION', 'Local', 'WARN', 'O cidadão respondeu onde é. Confira e marque o ponto no mapa.');
   } else if (place === 'INFORMED') {
     add('LOCATION', 'Local', 'OK');
   }

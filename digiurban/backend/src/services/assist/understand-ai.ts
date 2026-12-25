@@ -145,7 +145,7 @@ export async function askForFields(ask: AiAsk, formSchema: unknown, emptyFields:
         // só os nomes: estes campos estão vazios. Entram no recibo.
         fields: protectServiceData(formSchema, empty).fields,
         system: EXTRACT,
-        prompt: `Campos que faltam:\n${lines.join('\n')}\n\nTexto da pessoa:\n${ask.text}`,
+        prompt: `Campos que faltam:\n${lines.join('\n')}\n\nRelato recebido:\n${ask.text}`,
         json: true,
         maxTokens: 500,
       })

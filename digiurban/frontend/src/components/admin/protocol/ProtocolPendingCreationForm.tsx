@@ -459,6 +459,7 @@ export function ProtocolPendingCreationForm({
       requiresCitizenAction: true,
       stageName: creationContext?.stageName,
       sourceAction: creationContext?.sourceAction || 'MANUAL',
+      ...(creationContext?.asksLocation && draft.type !== PendingType.DOCUMENT ? { asksLocation: true } : {}),
     }
 
     if (draft.type === PendingType.DOCUMENT && selectedDocuments.length > 0) {

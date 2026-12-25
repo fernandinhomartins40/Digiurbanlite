@@ -104,6 +104,8 @@ export interface CitizenAsk {
   fields: string[]
   /** falta o local: não há campo do formulário para marcar, o pedido vai só no texto */
   textOnly: boolean
+  /** o pedido inclui o local: a resposta tira o cartão de "Falta algo" */
+  asksLocation: boolean
 }
 
 /**
@@ -130,6 +132,7 @@ export function citizenAsk(card: ReadinessCardData | null): CitizenAsk | null {
     documents: wantsDocuments ? now.map((item) => item.label) : [],
     fields,
     textOnly: !wantsDocuments && fields.length === 0,
+    asksLocation: now.some((item) => item.kind === 'LOCATION'),
   }
 }
 

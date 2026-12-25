@@ -24,6 +24,8 @@ export interface PendingCreationContext {
   fromCard?: boolean
   /** não há documento nem campo para marcar: o pedido vai só no texto */
   textOnly?: boolean
+  /** o pedido inclui o local (lido em backend/src/services/readiness/rules.ts) */
+  asksLocation?: boolean
 }
 
 // O texto traz o primeiro nome do cidadão: fica só em memória, nunca no endereço da página

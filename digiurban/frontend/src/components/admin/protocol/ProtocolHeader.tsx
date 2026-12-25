@@ -343,6 +343,7 @@ export function ProtocolHeader({
       validation: { missingDocuments: ask.documents, missingFormFields: ask.fields },
       fromCard: true,
       textOnly: ask.textOnly,
+      asksLocation: ask.asksLocation,
     })
   }
 
