@@ -274,7 +274,7 @@ function isConclusionStage(stage: WorkflowStage | Record<string, any> | null | u
   return stageName.includes('conclus') || stageName.includes('conclu');
 }
 
-function isDocumentGenerationStage(
+export function isDocumentGenerationStage(
   stage: WorkflowStage | Record<string, any>,
   availableTabs: string[],
   primaryTab: string
@@ -305,6 +305,9 @@ function isDocumentGenerationStage(
     'tecnic',
     'socioeconom'
   ].some(keyword => stageName.includes(keyword));
+
+  // a Conclusão mostra os documentos gerados, mas não é etapa de emissão
+  if (stageType !== 'DOCUMENT_GENERATION' && isConclusionStage(stage)) return false;
 
   if (hasGeneratedTab) {
     return true;

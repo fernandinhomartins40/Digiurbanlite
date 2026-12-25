@@ -76,6 +76,30 @@ function injectIntoData(data: unknown, tenantId: string): void {
   record.tenantId = tenantId;
 }
 
+/** Chaves únicas compostas por model ("source_documentId"): findFirst não aceita o nome composto */
+const COMPOUND_KEYS = new Map<string, Set<string>>(
+  Prisma.dmmf.datamodel.models.map((model) => [
+    model.name,
+    new Set(
+      [...model.uniqueIndexes, ...(model.primaryKey ? [model.primaryKey] : [])]
+        .filter((key) => key.fields.length > 1)
+        .map((key) => key.name || key.fields.join('_'))
+    ),
+  ])
+);
+
+/** { source_documentId: { source, documentId } } → { source, documentId } */
+function expandCompoundKey(model: string, where: unknown): unknown {
+  const keys = COMPOUND_KEYS.get(model);
+  if (!keys?.size || !where || typeof where !== 'object') return where;
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(where)) {
+    if (keys.has(key) && value && typeof value === 'object') Object.assign(result, value);
+    else result[key] = value;
+  }
+  return result;
+}
+
 /** Mescla o filtro de tenant preservando o where original (via AND). */
 function scopeWhere(where: unknown, tenantId: string): Record<string, unknown> {
   if (!where || typeof where !== 'object' || Object.keys(where as object).length === 0) {
@@ -186,7 +210,7 @@ export const tenantExtension = Prisma.defineExtension((client) =>
               model.charAt(0).toLowerCase() + model.slice(1)
             ];
             const { where, ...rest } = args as { where?: unknown };
-            return delegate.findFirst({ ...rest, where: scopeWhere(where, tenantId) });
+            return delegate.findFirst({ ...rest, where: scopeWhere(expandCompoundKey(model, where), tenantId) });
           }
           return query(args);
         },
@@ -197,7 +221,7 @@ export const tenantExtension = Prisma.defineExtension((client) =>
               model.charAt(0).toLowerCase() + model.slice(1)
             ];
             const { where, ...rest } = args as { where?: unknown };
-            return delegate.findFirstOrThrow({ ...rest, where: scopeWhere(where, tenantId) });
+            return delegate.findFirstOrThrow({ ...rest, where: scopeWhere(expandCompoundKey(model, where), tenantId) });
           }
           return query(args);
         },
@@ -251,7 +275,7 @@ async function assertOwnership(
   tenantId: string
 ): Promise<void> {
   const delegate = (client as Record<string, any>)[model.charAt(0).toLowerCase() + model.slice(1)];
-  const target = await delegate.findFirst({ where, select: { tenantId: true } });
+  const target = await delegate.findFirst({ where: expandCompoundKey(model, where), select: { tenantId: true } });
   // target === null: não visível fora do tx (registro da própria transação) OU
   // não existe → deixar a operação seguir (segura pelo where único + RLS).
   // target de outro tenant → bloquear.
@@ -268,7 +292,7 @@ async function assertNoCrossTenantTarget(
   tenantId: string
 ): Promise<void> {
   const delegate = (client as Record<string, any>)[model.charAt(0).toLowerCase() + model.slice(1)];
-  const target = await delegate.findFirst({ where, select: { tenantId: true } });
+  const target = await delegate.findFirst({ where: expandCompoundKey(model, where), select: { tenantId: true } });
   if (target && target.tenantId != null && target.tenantId !== tenantId) throw notFoundError(model);
 }
 
