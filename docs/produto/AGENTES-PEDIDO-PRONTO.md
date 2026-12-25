@@ -101,15 +101,15 @@ Copie no começo de cada briefing, seguido do bloco do agente:
 - **Plano:** seções 3 e 7.
 - **Arquivos:** `backend/src/services/ai-protection/**` (menos `core/types.ts`, só leitura), `backend/__tests__/unit/ai-protection*.test.ts`.
 
-- [ ] **A1.1** `core/protect.ts`: `protect()`, `restore()` e `restoreDeep()`, com a tabela só em memória e numeração nova a cada chamada.
-- [ ] **A1.2** `core/known-values.ts`: trocar valores conhecidos no texto, sem diferenciar maiúscula ou acento, incluindo nome completo, primeiro nome e sobrenomes. Ignorar partículas ("da", "de") e não trocar pedaço de outra palavra.
-- [ ] **A1.3** `core/patterns.ts`: padrões da seção 3.6. Partir de `ai-gateway/pii.ts`, sem apagá-lo (é do B1). Documento sem pontuação só conta com dígito válido ou palavra de contexto.
-- [ ] **A1.4** `core/names.ts`: nomes prováveis por contexto ("meu nome é", "minha filha", "sou o") e lista local curta de nomes comuns.
-- [ ] **A1.5** `core/ranges.ts`: idade em faixa, data em intervalo, valor em faixa.
-- [ ] **A1.6** `core/validate.ts`: recusar código desconhecido e neutralizar texto que imite código.
-- [ ] **A1.7** `digiurban/purposes.ts`: as oito finalidades, com nível, limite de tamanho, limite de dois dados indiretos e áreas permitidas.
-- [ ] **A1.8** `digiurban/field-policy.ts`: dedução da regra a partir do `formSchema`, com `x-ai-rule` podendo só restringir. Função `isAiBlockedArea()` para a seção 3.5, usando os códigos reais das secretarias e o marcador de denúncia anônima.
-- [ ] **A1.9** Testes de cada regra e um que falha se `core/` importar algo de fora dele.
+- [x] **A1.1** `core/protect.ts`: `protect()`, `restore()` e `restoreDeep()`, com a tabela só em memória e numeração nova a cada chamada.
+- [x] **A1.2** `core/known-values.ts`: trocar valores conhecidos no texto, sem diferenciar maiúscula ou acento, incluindo nome completo, primeiro nome e sobrenomes. Ignorar partículas ("da", "de") e não trocar pedaço de outra palavra.
+- [x] **A1.3** `core/patterns.ts`: padrões da seção 3.6. Partir de `ai-gateway/pii.ts`, sem apagá-lo (é do B1). Documento sem pontuação só conta com dígito válido ou palavra de contexto.
+- [x] **A1.4** `core/names.ts`: nomes prováveis por contexto ("meu nome é", "minha filha", "sou o") e lista local curta de nomes comuns.
+- [x] **A1.5** `core/ranges.ts`: idade em faixa, data em intervalo, valor em faixa.
+- [x] **A1.6** `core/validate.ts`: recusar código desconhecido e neutralizar texto que imite código.
+- [x] **A1.7** `digiurban/purposes.ts`: as oito finalidades, com nível, limite de tamanho, limite de dois dados indiretos e áreas permitidas.
+- [x] **A1.8** `digiurban/field-policy.ts`: dedução da regra a partir do `formSchema`, com `x-ai-rule` podendo só restringir. Função `isAiBlockedArea()` para a seção 3.5, usando os códigos reais das secretarias e o marcador de denúncia anônima.
+- [x] **A1.9** Testes de cada regra e um que falha se `core/` importar algo de fora dele.
 
 **Pronto quando:** campo sem regra não sai, finalidade desconhecida lança erro e a ida e volta devolve o texto original.
 
@@ -119,11 +119,11 @@ Copie no começo de cada briefing, seguido do bloco do agente:
 - **Plano:** seções 3.6 e 8.2.
 - **Arquivos:** `backend/__tests__/fixtures/ai-leak/**`, `backend/__tests__/unit/ai-leak.test.ts`, `backend/scripts/ai-leak-report.ts`.
 
-- [ ] **A2.1** Escrever cerca de 120 casos fictícios em JSON: texto, valores conhecidos, trechos que **não podem** sair e trechos que **devem** continuar.
-- [ ] **A2.2** Cobrir: nome composto, apelido, sobrenome que é palavra comum ("Rosa", "Campos"), parente, endereço informal, área rural, documento sem pontuação, número por extenso, erro de digitação, tudo em maiúscula, texto com código falso e pedido para ignorar regras.
-- [ ] **A2.3** Incluir casos em que o filtro **não deve** agir ("rua das flores precisa de poda", "campo de futebol").
-- [ ] **A2.4** Teste em duas partes: campo declarado com zero vazamento; texto livre com teto gravado em arquivo, que só pode diminuir.
-- [ ] **A2.5** Relatório por tipo: vazou, protegido, trocado sem precisar.
+- [x] **A2.1** Escrever cerca de 120 casos fictícios em JSON: texto, valores conhecidos, trechos que **não podem** sair e trechos que **devem** continuar.
+- [x] **A2.2** Cobrir: nome composto, apelido, sobrenome que é palavra comum ("Rosa", "Campos"), parente, endereço informal, área rural, documento sem pontuação, número por extenso, erro de digitação, tudo em maiúscula, texto com código falso e pedido para ignorar regras.
+- [x] **A2.3** Incluir casos em que o filtro **não deve** agir ("rua das flores precisa de poda", "campo de futebol").
+- [x] **A2.4** Teste em duas partes: campo declarado com zero vazamento; texto livre com teto gravado em arquivo, que só pode diminuir.
+- [x] **A2.5** Relatório por tipo: vazou, protegido, trocado sem precisar.
 
 **Pronto quando:** o relatório mostra a taxa real, mesmo que ruim. **Não ajustar caso para o teste passar.** Se o A1 ainda não terminou, entregar com o contrato, e o orquestrador roda depois.
 
@@ -133,13 +133,13 @@ Copie no começo de cada briefing, seguido do bloco do agente:
 - **Plano:** seção 4.
 - **Arquivos:** `backend/src/services/citizen-cards/**`, `backend/src/routes/citizen-data-cards.routes.ts`, `backend/src/services/citizen-privacy.service.ts`, `backend/__tests__/unit/citizen-cards*.test.ts`.
 
-- [ ] **A3.1** `card-crypto.ts`: cifra autenticada, chave própria criada sozinha e guardada em `platform_secrets`, no padrão de `signing/keystore.service.ts`. Conteúdo com versão. Função genérica de cifrar e abrir campo, para o D2.
-- [ ] **A3.2** `card-schemas.ts`: campos de `IMOVEL`, `VEICULO` e `NEGOCIO` validados com Zod. Campo fora da lista é recusado.
-- [ ] **A3.3** Criar, listar, editar, apagar e confirmar, só do próprio cidadão, com limite de 10 fichas por tipo.
-- [ ] **A3.4** `card-mapper.ts`: ligar ficha a campo do serviço pelo título, reaproveitando `normalizeText` e `containsPhrase` de `app-intelligence.service.ts`. Na dúvida, não ligar.
-- [ ] **A3.5** Marcar ficha com mais de 12 meses como "confirmar".
-- [ ] **A3.6** Registrar o uso no `AuditLog`, sem conteúdo, e devolver o histórico ao cidadão.
-- [ ] **A3.7** Incluir as fichas na cópia dos dados; apagá-las na exclusão da conta; soltar `citizenId` dos recibos de IA.
+- [x] **A3.1** `card-crypto.ts`: cifra autenticada, chave própria criada sozinha e guardada em `platform_secrets`, no padrão de `signing/keystore.service.ts`. Conteúdo com versão. Função genérica de cifrar e abrir campo, para o D2.
+- [x] **A3.2** `card-schemas.ts`: campos de `IMOVEL`, `VEICULO` e `NEGOCIO` validados com Zod. Campo fora da lista é recusado.
+- [x] **A3.3** Criar, listar, editar, apagar e confirmar, só do próprio cidadão, com limite de 10 fichas por tipo.
+- [x] **A3.4** `card-mapper.ts`: ligar ficha a campo do serviço pelo título, reaproveitando `normalizeText` e `containsPhrase` de `app-intelligence.service.ts`. Na dúvida, não ligar.
+- [x] **A3.5** Marcar ficha com mais de 12 meses como "confirmar".
+- [x] **A3.6** Registrar o uso no `AuditLog`, sem conteúdo, e devolver o histórico ao cidadão.
+- [x] **A3.7** Incluir as fichas na cópia dos dados; apagá-las na exclusão da conta; soltar `citizenId` dos recibos de IA.
 
 **Pronto quando:** um teste prova que cidadão e município diferentes não alcançam a ficha, e o banco só guarda conteúdo cifrado.
 
@@ -149,12 +149,12 @@ Copie no começo de cada briefing, seguido do bloco do agente:
 - **Plano:** seção 5.2.
 - **Arquivos:** `backend/src/services/doc-reading/**`, `backend/src/services/assist/document-suggestions.ts`, `backend/src/routes/assist-document.routes.ts`, `backend/__tests__/unit/doc-extraction*.test.ts`.
 
-- [ ] **A4.1** `doc-reading/extract.ts`: extração pura, a partir das linhas lidas, para RG/CIN/CNH, certidão, comprovante e cartão CNPJ.
-- [ ] **A4.2** Validar CPF, CNPJ e datas. Usar a faixa MRZ da CIN quando for válida. Valor duvidoso não é devolvido.
-- [ ] **A4.3** Acrescentar o tipo `CNPJ` ao reconhecimento, sem mudar os resultados atuais.
-- [ ] **A4.4** `document-suggestions.ts`: ligar o que foi lido aos campos do serviço, como `FieldSuggestion`.
-- [ ] **A4.5** Rotas `read-document` do cidadão e do servidor: só imagem, limite de tamanho e de frequência, arquivo temporário apagado mesmo com erro.
-- [ ] **A4.6** Motor desligado ou lento: responder "não consegui ler" em tempo curto, sem travar o pedido.
+- [x] **A4.1** `doc-reading/extract.ts`: extração pura, a partir das linhas lidas, para RG/CIN/CNH, certidão, comprovante e cartão CNPJ.
+- [x] **A4.2** Validar CPF, CNPJ e datas. Usar a faixa MRZ da CIN quando for válida. Valor duvidoso não é devolvido.
+- [x] **A4.3** Acrescentar o tipo `CNPJ` ao reconhecimento, sem mudar os resultados atuais.
+- [x] **A4.4** `document-suggestions.ts`: ligar o que foi lido aos campos do serviço, como `FieldSuggestion`.
+- [x] **A4.5** Rotas `read-document` do cidadão e do servidor: só imagem, limite de tamanho e de frequência, arquivo temporário apagado mesmo com erro.
+- [x] **A4.6** Motor desligado ou lento: responder "não consegui ler" em tempo curto, sem travar o pedido.
 
 **Pronto quando:** `doc-reading-rules.test.ts` segue passando, nada do texto lido é gravado e nenhuma imagem sai da rede interna.
 
@@ -164,12 +164,12 @@ Copie no começo de cada briefing, seguido do bloco do agente:
 - **Plano:** seção 6.
 - **Arquivos:** `backend/src/services/readiness/rules.ts`, `backend/src/services/readiness/reply-templates.ts`, `backend/__tests__/unit/readiness-rules*.test.ts`.
 
-- [ ] **A5.1** Função pura que recebe pedido, serviço, documentos, leituras e pendências e devolve situação e conferências.
-- [ ] **A5.2** Conferir: campos obrigatórios, documentos obrigatórios, documento recusado ou ilegível, nome e CPF, local quando exigido, pendência aberta, prazo e possível pedido repetido.
-- [ ] **A5.3** Decidir: falta obrigatória = `MISSING`; divergência = `REVIEW`; o resto = `READY`. Documento sem leitura (PDF) não é divergência: aparece como "confira".
-- [ ] **A5.4** Sugerir o próximo passo pela etapa atual, sem inventar transição que `protocol-status.config.ts` não permita.
-- [ ] **A5.5** Modelos de texto para "recebido", "falta documento", "concluído" e "não atendido", com campos para completar.
-- [ ] **A5.6** `inputHash` do que influencia o resultado.
+- [x] **A5.1** Função pura que recebe pedido, serviço, documentos, leituras e pendências e devolve situação e conferências.
+- [x] **A5.2** Conferir: campos obrigatórios, documentos obrigatórios, documento recusado ou ilegível, nome e CPF, local quando exigido, pendência aberta, prazo e possível pedido repetido.
+- [x] **A5.3** Decidir: falta obrigatória = `MISSING`; divergência = `REVIEW`; o resto = `READY`. Documento sem leitura (PDF) não é divergência: aparece como "confira".
+- [x] **A5.4** Sugerir o próximo passo pela etapa atual, sem inventar transição que `protocol-status.config.ts` não permita.
+- [x] **A5.5** Modelos de texto para "recebido", "falta documento", "concluído" e "não atendido", com campos para completar.
+- [x] **A5.6** `inputHash` do que influencia o resultado.
 
 **Pronto quando:** os três serviços do teste têm casos completo, incompleto e divergente.
 
