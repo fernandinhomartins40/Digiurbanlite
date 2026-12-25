@@ -19,6 +19,8 @@ import { DocumentUpload } from '@/components/common/DocumentUpload'
 import { normalizeDocumentConfig } from '@/lib/document-utils';
 import { ServiceFormRenderer } from '@/components/forms/ServiceFormRenderer';
 import { extractFieldsFromSchema } from '@/lib/schema-field-extractor';
+import { getPrefilledFields, prefillFormData } from '@/lib/form-prefill-mapper';
+import { sendCounterMetric } from '@/components/admin/balcao/counter-api';
 
 interface Service {
   id: string;
@@ -74,6 +76,7 @@ export default function AdminSolicitarServicoPage() {
 
   // Balcão: cidadão já escolhido no passo 1 e tela de conclusão com o número
   const [fromBalcao, setFromBalcao] = useState(false);
+  const openedAt = useRef(Date.now());
   const [concluded, setConcluded] = useState<{ number: string; citizenName: string; citizenId: string } | null>(null);
 
   useEffect(() => {
@@ -106,15 +109,11 @@ export default function AdminSolicitarServicoPage() {
     prefilledMessage,
     isFieldPrefilled,
     hasPrefilledData,
-    prefilledCount
+    prefilledCount,
+    profileFields
   } = useFormPrefill({
     fields: activeFormFields,
     citizenData: selectedCitizen, // Passar dados do cidadão selecionado
-    onPrefillComplete: (count) => {
-      if (count > 0) {
-        console.log(`✓ ${count} campos pré-preenchidos automaticamente`);
-      }
-    }
   });
 
   useEffect(() => {
@@ -134,12 +133,6 @@ export default function AdminSolicitarServicoPage() {
     try {
       const data = await apiRequest(`/citizen/services/${serviceId}`);
       data.service.requiredDocuments = normalizeRequiredDocuments(data.service.requiredDocuments);
-
-      console.log('📄 Serviço carregado (Admin):', {
-        name: data.service.name,
-        requiresDocuments: data.service.requiresDocuments,
-        requiredDocuments: data.service.requiredDocuments,
-      });
 
       setService(data.service);
     } catch (error) {
@@ -220,6 +213,21 @@ export default function AdminSolicitarServicoPage() {
     setNameSearch(citizen.name);
     setCitizenResults([]);
     toast.success(`Cidadão selecionado: ${citizen.name}`);
+  };
+
+  /** Só números (nenhuma resposta), para comparar com o balcão que ajuda a preencher */
+  const measureCounterRequest = () => {
+    const original: Record<string, any> = prefillFormData(activeFormFields, selectedCitizen);
+    const fromProfile = new Set(profileFields);
+    const typed = getPrefilledFields(activeFormFields, customFormData).filter((id) => !fromProfile.has(id));
+    sendCounterMetric({
+      serviceId,
+      durationMs: Date.now() - openedAt.current,
+      fieldsTotal: activeFormFields.length,
+      fieldsTyped: typed.length,
+      fieldsSuggested: fromProfile.size,
+      fieldsCorrected: profileFields.filter((id) => customFormData[id] !== original[id]).length,
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -305,11 +313,10 @@ export default function AdminSolicitarServicoPage() {
         documentIds.push(docId);
       });
 
-      documentIds.forEach(id => {
-        formData.append('documentIds[]', id);
-      });
-
-      console.log('📤 Admin enviando solicitação com', Object.keys(uploadedFiles).length, 'arquivo(s)');
+      // o servidor liga cada arquivo ao documento pela ordem desta lista
+      if (documentIds.length > 0) {
+        formData.append('documentTypes', JSON.stringify(documentIds));
+      }
 
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
       const response = await fetch(`${apiUrl}/citizen/services/${serviceId}/request`, {
@@ -325,14 +332,12 @@ export default function AdminSolicitarServicoPage() {
           const errorData = await response.json();
           throw new Error(errorData.error || 'Erro ao enviar solicitação');
         } else {
-          // Resposta HTML (página de erro do servidor)
-          const htmlText = await response.text();
-          console.error('❌ Erro HTML recebido do servidor:', htmlText.substring(0, 500));
-          throw new Error(`Erro no servidor (Status ${response.status}). Verifique os logs do backend.`);
+          throw new Error('O pedido não foi aceito agora. Tente de novo em alguns instantes.');
         }
       }
 
       const data = await response.json();
+      if (fromBalcao) measureCounterRequest();
 
       toast.success('Solicitação enviada com sucesso!', {
         description: `Protocolo ${data.protocol.number} gerado para ${selectedCitizen.name}`,

@@ -10,6 +10,10 @@
  * Decisão do produto: todo atendimento gera protocolo (canal BALCAO), inclusive
  * quando o destino é um app. Antes estas peças estavam espalhadas em quatro
  * lugares (cadastro de cidadão, biometria, "Novo Protocolo", solicitar serviço).
+ *
+ * Ajuda opcional (PLANO-PEDIDO-PRONTO.md 5.3): o servidor escreve o que a pessoa
+ * precisa e o pedido é preenchido aqui mesmo (components/admin/balcao). Quem
+ * escolhe um serviço sem ajuda na lista segue pelo formulário comum, como antes.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -21,23 +25,23 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { ArrowRight, Check, Loader2, ScanFace, Search, UserPlus, X } from 'lucide-react'
+import { confirmDialog } from '@/lib/dialogs'
+import { NeedBox } from '@/components/admin/balcao/NeedBox'
+import { CounterRequest, type CounterStatus } from '@/components/admin/balcao/CounterRequest'
+import type { CounterCitizen, CounterService, UnderstoodService } from '@/components/admin/balcao/counter-api'
+import { allowsAnonymous, isAssisted, isProgram } from '@/components/admin/balcao/counter-form'
 
-interface CitizenOption {
-  id: string
-  name: string
-  cpf?: string
-  email?: string
-  phone?: string
+/** Pedido sendo preenchido nesta tela. Tudo só na memória. */
+interface OpenRequest {
+  service: CounterService
+  need: string
+  understood: UnderstoodService | null
+  settled: boolean
+  usedAi: boolean
+  startedAt: number
 }
 
-interface ServiceOption {
-  id: string
-  name: string
-  description?: string | null
-  department?: { id: string; name: string; code?: string }
-  destination?: 'FILA' | 'APP'
-  appAction?: string | null
-}
+const IDLE: CounterStatus = { dirty: false, sending: false, done: false }
 
 const maskCpf = (cpf?: string) => {
   const d = (cpf || '').replace(/\D/g, '')
@@ -66,24 +70,57 @@ export default function BalcaoPage() {
   const router = useRouter()
   const { user, apiRequest } = useAdminAuth()
 
-  const [citizen, setCitizen] = useState<CitizenOption | null>(null)
+  const [citizen, setCitizen] = useState<CounterCitizen | null>(null)
   const [citizenQuery, setCitizenQuery] = useState('')
-  const [citizenResults, setCitizenResults] = useState<CitizenOption[]>([])
+  const [citizenResults, setCitizenResults] = useState<CounterCitizen[]>([])
   const [searchingCitizen, setSearchingCitizen] = useState(false)
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** muda a cada busca ou troca de pessoa: resposta atrasada não vale */
+  const searchTurn = useRef(0)
 
-  const [services, setServices] = useState<ServiceOption[]>([])
+  const [services, setServices] = useState<CounterService[]>([])
   const [appNameByAction, setAppNameByAction] = useState<Record<string, string>>({})
   const [serviceQuery, setServiceQuery] = useState('')
+
+  const [need, setNeed] = useState('')
+  const needStartedAt = useRef(0)
+  const [request, setRequest] = useState<OpenRequest | null>(null)
+  const [status, setStatus] = useState<CounterStatus>(IDLE)
+
+  const closeRequest = () => {
+    setRequest(null)
+    setStatus(IDLE)
+    setNeed('')
+    needStartedAt.current = 0
+  }
+
+  /** Nada de uma pessoa pode aparecer no atendimento da outra */
+  const setPerson = (person: CounterCitizen | null) => {
+    if (searchTimer.current) clearTimeout(searchTimer.current)
+    searchTurn.current++
+    closeRequest()
+    setServiceQuery('')
+    setCitizenQuery('')
+    setCitizenResults([])
+    setSearchingCitizen(false)
+    setCitizen(person)
+    if (!person && window.location.search) window.history.replaceState(window.history.state, '', window.location.pathname)
+  }
+
+  /** Só pergunta se algo já foi preenchido */
+  const mayDiscard = async () =>
+    !request || status.done || !status.dirty || confirmDialog('Sair deste pedido?\nO que foi preenchido aqui será perdido.')
 
   // Cidadão vindo da URL (ex.: "Outro serviço para esta pessoa" após concluir)
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('cidadao')
     if (!id) return
-    apiRequest(`/api/admin/citizens/${id}`)
+    const turn = searchTurn.current
+    apiRequest(`/api/admin/citizens/${encodeURIComponent(id)}`)
       .then((res: any) => {
         const c = res?.data?.citizen
-        if (c) setCitizen({ id: c.id, name: c.name, cpf: c.cpf, email: c.email, phone: c.phone })
+        // o servidor pode já ter começado a atender outra pessoa
+        if (c && turn === searchTurn.current) setCitizen({ id: c.id, name: c.name, cpf: c.cpf, email: c.email, phone: c.phone })
       })
       .catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -107,6 +144,7 @@ export default function BalcaoPage() {
   const searchCitizens = useCallback(
     (term: string) => {
       if (searchTimer.current) clearTimeout(searchTimer.current)
+      const turn = ++searchTurn.current
       if (term.trim().length < 2) {
         setCitizenResults([])
         setSearchingCitizen(false)
@@ -117,11 +155,11 @@ export default function BalcaoPage() {
         try {
           const res = await apiRequest(`/api/admin/citizens/search?q=${encodeURIComponent(term.trim())}`)
           const list = Array.isArray(res?.data) ? res.data : res?.data?.citizens || []
-          setCitizenResults(list)
+          if (turn === searchTurn.current) setCitizenResults(list)
         } catch {
-          setCitizenResults([])
+          if (turn === searchTurn.current) setCitizenResults([])
         } finally {
-          setSearchingCitizen(false)
+          if (turn === searchTurn.current) setSearchingCitizen(false)
         }
       }, 350)
     },
@@ -140,17 +178,47 @@ export default function BalcaoPage() {
   }, [user])
   const fullAccess = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN'
 
+  const myServices = useMemo(
+    () => services.filter((s) => fullAccess || userDeptCodes.size === 0 || userDeptCodes.has((s.department?.code || '').toUpperCase())),
+    [services, fullAccess, userDeptCodes]
+  )
+
   const visibleServices = useMemo(() => {
     const q = normalize(serviceQuery.trim())
-    return services
-      .filter((s) => fullAccess || userDeptCodes.size === 0 || userDeptCodes.has((s.department?.code || '').toUpperCase()))
+    return myServices
       .filter((s) => !q || normalize(`${s.name} ${s.description || ''} ${s.department?.name || ''}`).includes(q))
       .slice(0, 60)
-  }, [services, serviceQuery, fullAccess, userDeptCodes])
+  }, [myServices, serviceQuery])
 
-  const chooseService = (service: ServiceOption) => {
+  const openCommonForm = (serviceId: string) => {
     if (!citizen) return
-    router.push(`/admin/servicos/${service.id}/solicitar?cidadao=${citizen.id}&origem=balcao`)
+    router.push(`/admin/servicos/${serviceId}/solicitar?cidadao=${citizen.id}&origem=balcao`)
+  }
+
+  const openHere = (service: CounterService, from?: { understood: UnderstoodService; settled: boolean; usedAi: boolean }) => {
+    setStatus(IDLE)
+    setRequest({
+      service,
+      need: from ? need.trim() : '',
+      understood: from?.understood || null,
+      settled: Boolean(from?.settled),
+      usedAi: Boolean(from?.usedAi),
+      startedAt: (from && needStartedAt.current) || Date.now(),
+    })
+  }
+
+  /** Denúncia que pode ser anônima e inscrição em programa ficam sempre no formulário comum */
+  const onlyCommonForm = (service: CounterService) => allowsAnonymous(service) || isProgram(service)
+
+  const chooseService = (service: CounterService) => {
+    if (isAssisted(service) && !onlyCommonForm(service)) openHere(service)
+    else openCommonForm(service.id)
+  }
+
+  const pickFromNeed = (understood: UnderstoodService, settled: boolean, usedAi: boolean) => {
+    const service = myServices.find((item) => item.id === understood.id)
+    if (service && !onlyCommonForm(service)) openHere(service, { understood, settled, usedAi })
+    else openCommonForm(understood.id)
   }
 
   return (
@@ -174,7 +242,7 @@ export default function BalcaoPage() {
                 <p className="font-semibold text-green-900">{citizen.name}</p>
                 <p className="text-sm text-green-800">CPF {maskCpf(citizen.cpf)}</p>
               </div>
-              <Button variant="outline" size="sm" onClick={() => { setCitizen(null); setCitizenQuery(''); setCitizenResults([]) }}>
+              <Button variant="outline" size="sm" disabled={status.sending} onClick={async () => { if (await mayDiscard()) setPerson(null) }}>
                 <X className="h-4 w-4 mr-1" />
                 Trocar pessoa
               </Button>
@@ -203,7 +271,7 @@ export default function BalcaoPage() {
                     <button
                       key={c.id}
                       type="button"
-                      onClick={() => { setCitizen(c); setCitizenResults([]) }}
+                      onClick={() => setPerson(c)}
                       className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-muted/50"
                     >
                       <span>
@@ -240,13 +308,47 @@ export default function BalcaoPage() {
       {/* Passo 2 — serviço */}
       <Card className={citizen ? '' : 'opacity-60'}>
         <CardHeader>
-          <StepHeader n={2} title="Qual serviço?" done={false} active={!!citizen} />
-          {citizen && (
+          <StepHeader n={2} title="Qual serviço?" done={!!request} active={!!citizen && !request} />
+          {citizen && !request && (
             <CardDescription>Escolha o serviço. No próximo passo você preenche o pedido junto com a pessoa.</CardDescription>
           )}
         </CardHeader>
-        {citizen && (
+        {citizen && request && !status.done && (
+          <CardContent>
+            <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="break-words font-semibold text-gray-900">{request.service.name}</p>
+                <p className="break-words text-sm text-gray-600">{request.service.department?.name}</p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={status.sending}
+                onClick={async () => {
+                  if (!(await mayDiscard())) return
+                  setRequest(null)
+                  setStatus(IDLE)
+                }}
+              >
+                Trocar serviço
+              </Button>
+            </div>
+          </CardContent>
+        )}
+        {citizen && !request && (
           <CardContent className="space-y-4">
+            <NeedBox
+              key={citizen.id}
+              citizenId={citizen.id}
+              text={need}
+              onText={(text) => {
+                if (!needStartedAt.current) needStartedAt.current = Date.now()
+                setNeed(text)
+              }}
+              canServe={(id) => !services.length || myServices.some((item) => item.id === id)}
+              onPick={pickFromNeed}
+            />
+            <p className="text-sm font-medium text-gray-900">Ou escolha na lista</p>
             <div className="relative">
               <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
@@ -286,12 +388,30 @@ export default function BalcaoPage() {
         )}
       </Card>
 
-      {/* Passo 3 — indicação */}
-      <Card className="opacity-60">
+      {/* Passo 3 — aqui mesmo, ou no formulário comum do serviço */}
+      <Card className={request ? '' : 'opacity-60'}>
         <CardHeader>
-          <StepHeader n={3} title="Preencher e concluir" done={false} active={false} />
-          <CardDescription>Formulário do serviço, anexos e geração do número do pedido.</CardDescription>
+          <StepHeader n={3} title="Preencher e concluir" done={status.done} active={!!request} />
+          {!request && <CardDescription>Formulário do serviço, anexos e geração do número do pedido.</CardDescription>}
         </CardHeader>
+        {citizen && request && (
+          <CardContent>
+            <CounterRequest
+              key={`${citizen.id}:${request.service.id}:${request.startedAt}`}
+              citizen={citizen}
+              service={request.service}
+              need={request.need}
+              understood={request.understood}
+              settled={request.settled}
+              usedAi={request.usedAi}
+              startedAt={request.startedAt}
+              onStatus={setStatus}
+              onCommonForm={async () => { if (await mayDiscard()) openCommonForm(request.service.id) }}
+              onSamePerson={closeRequest}
+              onNextPerson={() => setPerson(null)}
+            />
+          </CardContent>
+        )}
       </Card>
     </div>
   )
