@@ -166,6 +166,14 @@ export class ProtocolStatusEngine {
         });
       }
 
+      // Concluir fecha a etapa em andamento (ficava "Em andamento" num pedido já concluído)
+      if (input.newStatus === ProtocolStatus.CONCLUIDO) {
+        await txc.protocolStage.updateMany({
+          where: { protocolId: input.protocolId, status: 'IN_PROGRESS' },
+          data: { status: 'COMPLETED', completedAt: new Date() }
+        });
+      }
+
       // 3.5 - Voltar ao andamento retoma o prazo pausado por pendência
       // (inclusive quando o servidor muda a situação manualmente)
       if (input.newStatus === ProtocolStatus.PROGRESSO) {

@@ -505,7 +505,9 @@ router.get('/:id', async (req, res) => {
             name: true,
             description: true,
             estimatedDays: true,
-            category: true
+            category: true,
+            // títulos das perguntas: a tela mostra as respostas com o nome certo
+            formSchema: true
         }
       },
         department: {

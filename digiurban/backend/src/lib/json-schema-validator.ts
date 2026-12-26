@@ -21,6 +21,17 @@ const ajv = new Ajv({
 // Adicionar formatos comuns (email, url, date, etc.)
 addFormats(ajv);
 
+// O campo de hora do navegador manda "14:30" e o de data e hora "2026-03-25T14:30".
+// O formato padrão exige segundos e fuso, e recusava o pedido do cidadão.
+const HORA = '([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d(\\.\\d+)?)?(Z|[+-]([01]\\d|2[0-3]):[0-5]\\d)?';
+const horaValida = new RegExp(`^${HORA}$`, 'i');
+const dataValida = ajv.compile({ type: 'string', format: 'date' });
+ajv.addFormat('time', horaValida);
+ajv.addFormat('date-time', (value: string) => {
+  const [dia, hora, resto] = value.split(/T/i);
+  return resto === undefined && !!hora && dataValida(dia) && horaValida.test(hora);
+});
+
 /**
  * Valida dados de formulário contra um JSON Schema
  *

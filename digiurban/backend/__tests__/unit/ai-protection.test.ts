@@ -220,7 +220,8 @@ describe('nomes prováveis', () => {
 
 describe('ida e volta', () => {
   it('devolve o texto original, com repetição e grafias diferentes', () => {
-    const value = 'João e joão moram na Rua Azul, 10. CPF 529.982.247-25 / 52998224725. João de novo.\nTel: (42) 99988-7766';
+    // o mesmo valor em duas grafias tem um código só (protection-same-person.test.ts) e volta na mais completa
+    const value = 'João e joão moram na Rua Azul, 10. CPF 529.982.247-25 / 529.982.247-25. João de novo.\nTel: (42) 99988-7766';
     const p = text(value, [person('João Teste')]);
     expect(p.payload).not.toMatch(/joão|529|99988/i);
     expect(p.restore(p.payload)).toBe(value);

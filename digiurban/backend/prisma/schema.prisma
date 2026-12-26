@@ -11562,6 +11562,8 @@ model DocumentReading {
   textQuality    Float?
   lineCount      Int      @default(0)
   engineMs       Int?
+  /// versão das regras que deram este resultado (READING_RULES_VERSION); menor que a atual = a rotina lê de novo
+  rulesVersion   Int      @default(1)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -12746,6 +12748,7 @@ model AiEgressReceipt {
   inputTokens    Int      @default(0)
   outputTokens   Int      @default(0)
   outcome        String   @default("PENDING") // PENDING | OK | FAILED | BLOCKED
+  blockedReason  String? // só em BLOCKED: código da lista fechada BLOCK_REASONS (services/ai-receipts), nunca texto
   // sem relação de propósito: o recibo fica quando a conta é excluída (o vínculo é apagado)
   protocolId     String?
   citizenId      String?

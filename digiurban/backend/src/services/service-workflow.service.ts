@@ -1534,15 +1534,15 @@ export async function validateStageConditions(
     }
 
     if (missingDocuments.length > 0) {
-      blockers.push(`Documentos não enviados: ${missingDocuments.join(', ')}`);
+      blockers.push(`Falta a pessoa enviar: ${missingDocuments.join(', ')}`);
     }
 
     if (awaitingReviewDocuments.length > 0) {
-      blockers.push(`Documentos enviados aguardando aprovação: ${awaitingReviewDocuments.join(', ')}`);
+      blockers.push(`Documentos para conferir: ${awaitingReviewDocuments.join(', ')}`);
     }
 
     if (rejectedDocuments.length > 0) {
-      blockers.push(`Documentos rejeitados aguardando reenvio: ${rejectedDocuments.join(', ')}`);
+      blockers.push(`Documentos recusados, esperando outro: ${rejectedDocuments.join(', ')}`);
     }
   }
 
@@ -1587,7 +1587,7 @@ export async function validateStageConditions(
 
     if (missingGeneratedDocuments.length > 0) {
       blockers.push(
-        `Documentos gerados obrigatórios ainda não foram emitidos e assinados: ${missingGeneratedDocuments.join(', ')}`
+        `Falta gerar e assinar: ${missingGeneratedDocuments.join(', ')}`
       );
     }
   }
@@ -1637,7 +1637,7 @@ export async function validateStageConditions(
       // Buscar labels do formSchema para exibição amigável
       const fieldLabels = mapFieldIdsToLabels(unapprovedFieldIds, serviceFormFieldCatalog);
       missingFormFields.push(...fieldLabels);
-      blockers.push(`Campos de entrada não aprovados: ${fieldLabels.join(', ')}`);
+      blockers.push(`Respostas para conferir: ${fieldLabels.join(', ')}`);
     }
   }
 
@@ -1650,7 +1650,7 @@ export async function validateStageConditions(
   const missingStageOutputs = requiredStageOutputs.filter(outputKey => !hasFilledValue(stageOutputs[outputKey]));
 
   if (missingStageOutputs.length > 0) {
-    blockers.push(`Saídas obrigatórias da etapa pendentes: ${missingStageOutputs.join(', ')}`);
+    blockers.push(`Falta registrar nesta etapa: ${missingStageOutputs.join(', ')}`);
   }
 
   const blockingPendings = await prisma.protocolPending.count({
@@ -1662,7 +1662,7 @@ export async function validateStageConditions(
   });
 
   if (blockingPendings > 0) {
-    blockers.push(`Existem ${blockingPendings} pendência(s) bloqueante(s) ativa(s)`);
+    blockers.push(blockingPendings === 1 ? 'Há 1 pendência sem resposta' : `Há ${blockingPendings} pendências sem resposta`);
   }
 
   return {

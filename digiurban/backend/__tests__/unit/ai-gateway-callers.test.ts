@@ -170,6 +170,9 @@ describe('P6: rotas internas do bot', () => {
       expect(res.body.code).toBe('AI_NO_CONSENT');
     }
     expect(sent).toHaveLength(0);
+    // um recibo por dia, sem dizer de quem
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]).toMatchObject({ tenantId: TENANT, outcome: 'BLOCKED', blockedReason: 'SEM_CONSENTIMENTO', citizenId: null });
   });
 
   it('exige finalidade da lista do bot', async () => {
@@ -214,6 +217,18 @@ describe('recibos', () => {
     }));
     expect(res.body).toMatchObject({ total: 31, pages: 2, page: 2, receipts: [{ id: 'r', purposeLabel: 'DigiBot: entender a mensagem' }] });
     await request(app).get('/receipts?from=ontem').expect(400);
+  });
+
+  it('barrado traz o motivo em uma frase; texto estranho no banco e recibo antigo não aparecem', async () => {
+    session.user.role = 'ADMIN';
+    const row = { purpose: 'bot_intencao', outcome: 'BLOCKED', protocolId: 'p1', citizenId: 'joana' };
+    prisma.aiEgressReceipt.findMany = async () => [
+      { ...row, id: 'a', blockedReason: 'AREA_SEM_IA' }, { ...row, id: 'b', blockedReason: 'Joana Prates' }, { ...row, id: 'c', blockedReason: null },
+    ];
+    const { body } = await request(app).get('/receipts').expect(200);
+    expect(body.receipts.map((r: any) => [r.blockedReason, r.blockedReasonLabel])).toEqual([['AREA_SEM_IA', 'Esta área da prefeitura não usa IA.'], [null, null], [null, null]]);
+    expect(JSON.stringify(body)).not.toMatch(/Joana|joana|"p1"/);
+    expect(Object.keys(body.blockedReasons)).toContain('SEM_CONSENTIMENTO');
   });
 
   it('entram na rotina de guarda pelo prazo do painel', async () => {

@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import notificationService from './notification.service';
+import { tolerateUnreadable } from './citizen-field-crypto/extension';
 
 /**
  * Aviso de nível pelo serviço central (sino + push + e-mail). Antes era só uma
@@ -341,10 +342,12 @@ function evaluateGold(citizen: GoldCitizen, documents: CitizenDocument[], faceId
 }
 
 export async function checkGoldEligibility(citizenId: string): Promise<GoldEligibilityResult> {
-  const citizen = await prisma.citizen.findUnique({
-    where: { id: citizenId },
-    select: GOLD_CITIZEN_SELECT,
-  });
+  const citizen = await tolerateUnreadable(() =>
+    prisma.citizen.findUnique({
+      where: { id: citizenId },
+      select: GOLD_CITIZEN_SELECT,
+    })
+  );
 
   if (!citizen) {
     return {
@@ -420,22 +423,24 @@ async function evaluateGoldForPrata(): Promise<Array<{ citizen: { id: string; na
 }
 
 export async function getCitizenAccessLevelSummary(citizenId: string): Promise<CitizenAccessLevelSummary> {
-  const citizen = await prisma.citizen.findUnique({
-    where: { id: citizenId },
-    select: {
-      id: true,
-      verificationStatus: true,
-      name: true,
-      cpf: true,
-      email: true,
-      phone: true,
-      phoneSecondary: true,
-      birthDate: true,
-      rg: true,
-      motherName: true,
-      address: true,
-    },
-  });
+  const citizen = await tolerateUnreadable(() =>
+    prisma.citizen.findUnique({
+      where: { id: citizenId },
+      select: {
+        id: true,
+        verificationStatus: true,
+        name: true,
+        cpf: true,
+        email: true,
+        phone: true,
+        phoneSecondary: true,
+        birthDate: true,
+        rg: true,
+        motherName: true,
+        address: true,
+      },
+    })
+  );
 
   if (!citizen) {
     throw new Error('Cidadão não encontrado');

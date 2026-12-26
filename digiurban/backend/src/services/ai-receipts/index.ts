@@ -20,6 +20,21 @@ export const PURPOSE_LABEL: Record<AiPurpose, string> = {
   assistente_servidor: 'Assistente dos servidores',
 };
 
+/** Por que nada saiu. Lista fechada: só o código é gravado, nunca texto. */
+export const BLOCK_REASONS = {
+  AREA_SEM_IA: 'Esta área da prefeitura não usa IA.',
+  SEM_CONSENTIMENTO: 'O cidadão não autorizou o uso de IA.',
+  ASSUNTO_DELICADO: 'O texto parecia tratar de um assunto delicado, que não vai para a IA.',
+  CAMPO_NAO_PERMITIDO: 'As informações deste pedido não podem ir para a IA.',
+  TEXTO_GRANDE: 'O texto era grande demais para proteger com segurança.',
+  DADOS_DEMAIS: 'Havia informações que, juntas, poderiam mostrar quem é a pessoa.',
+  FINALIDADE_NAO_REGISTRADA: 'Este uso da IA não está na lista de usos permitidos.',
+  FALHA_PROTECAO: 'A proteção não conseguiu conferir o conteúdo. Por segurança, nada foi enviado.',
+} as const;
+export type BlockReason = keyof typeof BLOCK_REASONS;
+
+const isBlockReason = (value: unknown): value is BlockReason => typeof value === 'string' && Object.prototype.hasOwnProperty.call(BLOCK_REASONS, value);
+
 export interface ReceiptBase {
   tenantId: string | null;
   purpose: string;
@@ -76,12 +91,30 @@ export async function closeReceipt(id: string, outcome: 'OK' | 'FAILED', usage: 
 }
 
 /** Nada saiu; o registro mostra que a proteção agiu. */
-export async function recordBlocked(base: ReceiptBase): Promise<void> {
+export async function recordBlocked(base: ReceiptBase, reason: BlockReason): Promise<void> {
+  // valor fora da lista (erro de programação) não pode virar texto no recibo
+  const blockedReason = isBlockReason(reason) ? reason : 'FALHA_PROTECAO';
   try {
-    await runAsPlatform(async () => prisma.aiEgressReceipt.create({ data: { ...rowOf(base), outcome: 'BLOCKED' }, select: { id: true } }));
+    await runAsPlatform(async () => prisma.aiEgressReceipt.create({ data: { ...rowOf(base), outcome: 'BLOCKED', blockedReason }, select: { id: true } }));
   } catch {
     console.error('[ai-receipts] bloqueio não registrado');
   }
+}
+
+const DAY_MS = 86_400_000;
+const refusals = new Map<string, number>();
+
+/**
+ * O assistente tenta a IA a cada mensagem: sem o "sim" do cidadão, um registro por
+ * dia basta. O recibo não leva o cidadão (a recusa é escolha dele).
+ */
+export async function recordNoConsent(tenantId: string, citizenId: string, purpose: string): Promise<void> {
+  const key = `${tenantId}|${citizenId}`;
+  const now = Date.now();
+  if (now - (refusals.get(key) ?? -DAY_MS) < DAY_MS) return;
+  if (refusals.size >= 5000) refusals.clear();
+  refusals.set(key, now);
+  await recordBlocked({ tenantId, purpose, source: 'bot' }, 'SEM_CONSENTIMENTO');
 }
 
 export interface ReceiptFilter {
@@ -119,7 +152,17 @@ export async function listReceipts(tenantId: string, filter: ReceiptFilter) {
   ]);
   return {
     // sem o cidadão; e envio barrado não diz de qual pedido era (contaria que o assunto é delicado)
-    receipts: rows.map(({ tenantId: _tenant, citizenId: _citizen, ...row }) => ({ ...row, protocolId: row.outcome === 'BLOCKED' ? null : row.protocolId, purposeLabel: PURPOSE_LABEL[row.purpose as AiPurpose] ?? 'Finalidade não registrada' })),
+    receipts: rows.map(({ tenantId: _tenant, citizenId: _citizen, ...row }) => {
+      const blockedReason = row.outcome === 'BLOCKED' && isBlockReason(row.blockedReason) ? row.blockedReason : null;
+      return {
+        ...row,
+        protocolId: row.outcome === 'BLOCKED' ? null : row.protocolId,
+        purposeLabel: PURPOSE_LABEL[row.purpose as AiPurpose] ?? 'Finalidade não registrada',
+        blockedReason,
+        // recibo antigo não tem motivo: a tela mostra só que foi barrado
+        blockedReasonLabel: blockedReason && BLOCK_REASONS[blockedReason],
+      };
+    }),
     total,
     page: filter.page,
     pageSize: filter.pageSize,

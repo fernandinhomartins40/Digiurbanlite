@@ -537,8 +537,7 @@ export async function completeStage(
 
     if (!validation.canProgress) {
       throw new Error(
-        `Não é possível aprovar a etapa "${stage.stageName}". ` +
-        `Pendências: ${validation.blockers.join('; ')}`
+        `A etapa "${stage.stageName}" ainda não pode ser concluída. ${validation.blockers.join('. ')}.`
       );
     }
   }

@@ -94,8 +94,10 @@ function run(input: ProtectInput, purposes: ProtectorOptions['purposes'], now: D
     throw new ProtectionError('TOO_MANY_QUASI', 'Dados demais que, juntos, podem identificar a pessoa.');
   }
 
-  const masker = new Masker();
   const matcher = buildKnownMatcher(known);
+  const safeText = rawText.trim() ? neutralizeCodes(sanitize(rawText)) : '';
+  const readable = allowed.filter((item) => item.rule === 'ALLOW').flatMap(({ field }) => (scalars(field.value) ?? []).map((part) => sanitize(part)));
+  const masker = new Masker(matcher.identity([...readable, safeText]).keyOf);
   const lines: string[] = [];
   let size = 0;
   for (const { field, rule } of allowed) {
@@ -111,7 +113,7 @@ function run(input: ProtectInput, purposes: ProtectorOptions['purposes'], now: D
     report.fields.push({ key: field.key, rule });
   }
 
-  const text = rawText.trim() ? filter(neutralizeCodes(sanitize(rawText)), matcher, masker, true) : '';
+  const text = safeText ? filter(safeText, matcher, masker, true) : '';
   const body = lines.length && text ? `${lines.join('\n')}\n\nTexto:\n${text}` : lines.join('\n') || text;
   const payload = masker.render(body);
   report.masked = masker.masked;

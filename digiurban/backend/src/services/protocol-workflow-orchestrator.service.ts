@@ -93,7 +93,7 @@ import { isDocumentAnalysisStage } from './pending-rules';
 export type PendingCloseKind = 'RESOLVED' | 'CANCELLED' | 'EXPIRED' | 'DELETED';
 
 const CLOSE_MESSAGES: Record<PendingCloseKind, string> = {
-  RESOLVED: '✅ Pendências resolvidas! Seu protocolo voltou ao andamento normal.',
+  RESOLVED: 'Tudo certo com o que você enviou. Seu protocolo voltou ao andamento normal.',
   CANCELLED: 'A equipe cancelou a pendência. Seu protocolo voltou ao andamento normal.',
   EXPIRED: 'O prazo da pendência terminou sem resposta. Seu protocolo voltou para a equipe decidir os próximos passos.',
   DELETED: 'A pendência foi retirada pela equipe. Seu protocolo voltou ao andamento normal.',
@@ -288,6 +288,7 @@ export class ProtocolWorkflowOrchestrator {
         {
           documentId,
           sourceType: 'DOCUMENT_REJECTION',
+          reason,
         }
       );
     }
@@ -303,7 +304,7 @@ export class ProtocolWorkflowOrchestrator {
       authorType: 'SERVER',
       authorId: rejectedBy,
       authorName: rejector?.name || 'Analista',
-      message: `⚠️ O documento "${doc.documentType}" foi rejeitado. Motivo: ${reason}. Por favor, envie um novo documento.`,
+      message: `O documento "${doc.documentType}" foi recusado. Motivo: ${reason.trim().replace(/\.$/, '')}. Envie outro, por favor.`,
       isInternal: false
     });
   }
@@ -358,7 +359,7 @@ export class ProtocolWorkflowOrchestrator {
         authorType: 'SERVER',
         authorId: completedBy,
         authorName: approver?.name || 'Servidor',
-        message: 'Seu protocolo foi aceito e iniciou o fluxo de atendimento.',
+        message: 'Seu pedido foi aceito e já está com a equipe.',
         isInternal: false
       });
     }
@@ -396,7 +397,7 @@ export class ProtocolWorkflowOrchestrator {
         authorType: 'SERVER',
         authorId: completedBy,
         authorName: completer?.name || 'Servidor',
-        message: '🎉 Parabéns! Seu protocolo foi concluído com sucesso!',
+        message: 'Seu pedido foi concluído.',
         isInternal: false
       });
 

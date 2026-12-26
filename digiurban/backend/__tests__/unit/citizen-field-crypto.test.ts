@@ -27,8 +27,8 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { tenantExtension } from '../../src/lib/prisma-tenant-extension';
 import { runAsTenant } from '../../src/lib/tenant-context';
 import { isSealed } from '../../src/services/citizen-cards/card-crypto';
-import { citizenFieldCipherExtension } from '../../src/services/citizen-field-crypto/extension';
-import { isSealedValue, sealValue, unreadableFields } from '../../src/services/citizen-field-crypto/fields';
+import { citizenFieldCipherExtension, tolerateUnreadable } from '../../src/services/citizen-field-crypto/extension';
+import { isSealedValue, keepUnreadable, sealValue, unreadableFields } from '../../src/services/citizen-field-crypto/fields';
 import { forgetOptions } from '../../src/services/citizen-field-crypto/options';
 
 /** O que chegou ao "banco" e o que ele responde */
@@ -193,6 +193,23 @@ describe('valor que não abre', () => {
     const row = await stolen();
     reply = () => ({ citizen: { ...row } });
     await expect(db.protocolSimplified.findFirst({ select: { citizen: { select: { rg: true } } } })).rejects.toMatchObject({ name: 'SealedContentError' });
+  });
+
+  it('tela com tolerateUnreadable: o campo vem undefined, e só dentro dela', async () => {
+    const { id, rg } = await stolen();
+    reply = () => ({ citizen: { id, rg } });
+    const read = () => db.protocolSimplified.findFirst({ select: { citizen: { select: { rg: true } } } });
+    await expect(tolerateUnreadable(read)).resolves.toEqual({ citizen: { rg: undefined } });
+    await expect(read()).rejects.toMatchObject({ name: 'SealedContentError' });
+  });
+
+  it('gravar por cima: vazio não apaga o ilegível; valor novo entra se o estragado é só aquele', async () => {
+    const changes: Record<string, unknown> = { rg: '', motherName: null, familyIncome: 'Sem renda', phone: '' };
+    await keepUnreadable({ id: 'ana', rg: undefined, motherName: undefined, familyIncome: undefined } as any, changes);
+    expect(changes).toEqual({ familyIncome: 'Sem renda', phone: '' });
+    const readable = { rg: '' };
+    await keepUnreadable({ id: 'ana', rg: '1' } as any, readable);
+    expect(readable).toEqual({ rg: '' });
   });
 });
 

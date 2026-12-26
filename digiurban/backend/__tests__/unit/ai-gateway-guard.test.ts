@@ -4,6 +4,7 @@ jest.mock('../../src/lib/prisma', () => ({ prisma: require('../fixtures/ai-gatew
 import fs from 'fs';
 import path from 'path';
 import { charges, provider, receipts, reset, sent, state, TENANT } from '../fixtures/ai-gateway/fake';
+import { recordBlocked, type BlockReason } from '../../src/services/ai-receipts';
 import { AiBlockedError, clipText, complete, decide, isAiAvailable } from '../../src/services/ai-gateway';
 
 const US = 'https://api.exemplo.com/v1';
@@ -37,7 +38,7 @@ describe('proteção', () => {
   ])('P2: relato de saúde, violência ou criança não vai nem filtrado: %s', async (prompt) => {
     expect(await codeOf(complete({ ...base, prompt }))).toBe('BLOCKED_AREA');
     expect(sent).toHaveLength(0);
-    expect(receipts).toEqual([expect.objectContaining({ outcome: 'BLOCKED', purpose: 'bot_orientacao' })]);
+    expect(receipts).toEqual([expect.objectContaining({ outcome: 'BLOCKED', purpose: 'bot_orientacao', blockedReason: 'ASSUNTO_DELICADO' })]);
   });
 
   it('pedido comum não é confundido com assunto sensível', async () => {
@@ -90,6 +91,38 @@ describe('código inventado pela IA', () => {
     state.replies = ['Olá [PESSOA_9]'];
     expect(await codeOf(complete({ ...base, prompt: 'oi' }))).toBe('UNKNOWN_CODE');
     expect(sent).toHaveLength(2);
+  });
+});
+
+describe('motivo do bloqueio no recibo: só código da lista', () => {
+  const cpf = { key: 'cpf', label: 'CPF', value: '529.982.247-25', rule: 'BLOCK' as const };
+  const quasi = ['Idade', 'Bairro', 'Profissão'].map((label) => ({ key: label, label, value: 'Centro', rule: 'ALLOW' as const }));
+  it.each<[BlockReason, any]>([
+    ['AREA_SEM_IA', { departmentCode: 'SAUDE', prompt: 'oi' }],
+    ['ASSUNTO_DELICADO', { prompt: 'fui agredida pelo meu marido' }],
+    ['TEXTO_GRANDE', { prompt: 'poda '.repeat(2000) }],
+    ['DADOS_DEMAIS', { prompt: 'oi', fields: quasi }],
+    ['CAMPO_NAO_PERMITIDO', { fields: [cpf] }],
+    ['CAMPO_NAO_PERMITIDO', { purpose: 'rascunhar_resposta', prompt: 'texto livre' }],
+    ['FINALIDADE_NAO_REGISTRADA', { purpose: 'Joana Prates', prompt: 'oi' }],
+    ['FALHA_PROTECAO', { prompt: '  ' }],
+    ['FALHA_PROTECAO', { prompt: 'oi', known: [{ value: 'Joana', kind: 'INVENTADO' }] }],
+  ])('%s', async (reason, extra) => {
+    expect(await codeOf(complete({ ...base, ...extra }))).not.toBe('enviou');
+    expect(sent).toHaveLength(0);
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]).toMatchObject({ outcome: 'BLOCKED', blockedReason: reason });
+    expect(JSON.stringify(receipts)).not.toMatch(/Joana|529|agredida|marido|Centro/);
+  });
+
+  it('texto no lugar do código não é gravado', async () => {
+    await recordBlocked({ tenantId: TENANT, purpose: 'bot_intencao', source: 'bot' }, 'Joana Prates tem câncer' as any);
+    expect(receipts[0].blockedReason).toBe('FALHA_PROTECAO');
+  });
+
+  it('envio que saiu não tem motivo', async () => {
+    await complete({ ...base, prompt: 'oi' });
+    expect(receipts[0].blockedReason).toBeUndefined();
   });
 });
 

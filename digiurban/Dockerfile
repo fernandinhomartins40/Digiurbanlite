@@ -162,6 +162,9 @@ COPY --from=backend-builder /app/backend/src ./src
 
 # Copiar scripts diretamente do contexto
 COPY digiurban/backend/scripts ./scripts
+# Casos FICTICIOS que os medidores da IA (scripts/ai-quality-eval.ts e ai-leak-report.ts) leem
+COPY digiurban/backend/__tests__/fixtures/ai-eval ./__tests__/fixtures/ai-eval
+COPY digiurban/backend/__tests__/fixtures/ai-leak ./__tests__/fixtures/ai-leak
 
 # Copiar scripts de correção de migrations
 COPY digiurban/backend/fix-production-migrations.js ./fix-production-migrations.js

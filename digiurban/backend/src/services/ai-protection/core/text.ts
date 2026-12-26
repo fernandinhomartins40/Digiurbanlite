@@ -126,8 +126,24 @@ export interface Span {
   kind: EntityKind;
 }
 
+/** Trechos em ordem; os que se sobrepõem viram um só. */
+export function mergeSpans(spans: Span[]): Span[] {
+  const merged: Span[] = [];
+  for (const span of spans.filter((s) => s.end > s.start).sort((a, b) => a.start - b.start || b.end - a.end)) {
+    const last = merged[merged.length - 1];
+    if (last && span.start < last.end) last.end = Math.max(last.end, span.end);
+    else merged.push({ ...span });
+  }
+  return merged;
+}
+
+/** Chave do valor quando ele pode ser escrito de vários jeitos (`identity.ts`). */
+export type KeyOf = (kind: EntityKind, raw: string, text?: string, start?: number) => string | undefined;
+
 /** Tabela de trocas de UMA chamada. Vive só na memória. */
 export class Masker {
+  constructor(private readonly keyOf: KeyOf = () => undefined) {}
+
   private readonly byChar = new Map<string, { kind: EntityKind; value: string }>();
   private readonly byValue = new Map<string, string>();
   private readonly codeOfChar = new Map<string, string>();
@@ -137,11 +153,17 @@ export class Masker {
   readonly masked: Record<string, number> = {};
 
   /** Guarda o valor e devolve o caractere que fica no lugar dele. */
-  hide(kind: EntityKind, raw: string): string {
+  hide(kind: EntityKind, raw: string, text?: string, start?: number): string {
     const value = raw.replace(PRIVATE_RE, (c) => this.byChar.get(c)?.value ?? '');
-    const key = `${kind}|${value}`;
+    const same = this.keyOf(kind, raw, text, start);
+    const key = same === undefined ? `${kind}|${value}` : `${kind}#${same}`;
     const existing = this.byValue.get(key);
-    if (existing) return existing;
+    if (existing) {
+      // um código para várias grafias: volta a mais completa das que foram escritas
+      const entry = this.byChar.get(existing) as { kind: EntityKind; value: string };
+      if (value !== entry.value && isBetter(kind, value, entry.value)) entry.value = value;
+      return existing;
+    }
     if (this.next > PRIVATE_LAST) throw new ProtectionError('TOO_LONG', 'Conteúdo grande demais para proteger.');
     const char = String.fromCharCode(this.next);
     this.next += 1;
@@ -157,13 +179,7 @@ export class Masker {
   /** Troca os trechos; os que se sobrepõem viram um só (nunca sobra pedaço). */
   apply(text: string, spans: Span[]): string {
     if (!spans.length) return text;
-    const sorted = spans.filter((s) => s.end > s.start).sort((a, b) => a.start - b.start || b.end - a.end);
-    const merged: Span[] = [];
-    for (const span of sorted) {
-      const last = merged[merged.length - 1];
-      if (last && span.start < last.end) last.end = Math.max(last.end, span.end);
-      else merged.push({ ...span });
-    }
+    const merged = mergeSpans(spans);
     let out = '';
     let at = 0;
     for (const span of merged) {
@@ -171,7 +187,7 @@ export class Masker {
       while (start < end && /[\s,;:]/.test(text[start])) start += 1;
       while (end > start && /[\s,;:]/.test(text[end - 1])) end -= 1;
       if (start >= end) continue;
-      out += text.slice(at, start) + this.hide(span.kind, text.slice(start, end));
+      out += text.slice(at, start) + this.hide(span.kind, text.slice(start, end), text, start);
       at = end;
     }
     return out + text.slice(at);
@@ -194,4 +210,17 @@ export class Masker {
       return `[${code}]`;
     });
   }
+}
+
+/** Nome sem disfarce e com mais letras; documento com a pontuação. */
+function isBetter(kind: EntityKind, value: string, current: string): boolean {
+  if (kind !== 'PESSOA') return value.length > current.length;
+  const rank = (name: string): number[] => {
+    const letters = name.replace(/[^\p{L}]/gu, '').length;
+    return [/[^\p{L}\s'’.-]/u.test(name) ? 0 : 1, letters, letters - name.length];
+  };
+  const [a, b] = [rank(value), rank(current)];
+  const at = a.findIndex((n, i) => n !== b[i]);
+  // "Maria de Souza" x "Maria Souza": mais letras; "Joana" x "J o a n a": menos sinais
+  return at >= 0 && a[at] > b[at];
 }

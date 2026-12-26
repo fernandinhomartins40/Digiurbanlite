@@ -26,16 +26,18 @@ const PORT = process.env.PORT || 3001;
 // Usar número em vez de true para compatibilidade com express-rate-limit (evita ERR_ERL_PERMISSIVE_TRUST_PROXY)
 app.set('trust proxy', 1);
 
-// Middleware de segurança — Helmet com CSP customizado
+// Regra do navegador para o que o BACKEND devolve: JSON, PDF, planilha e imagem, nunca página.
+// Um arquivo enviado que tente rodar script ou buscar algo fora não consegue. A regra das
+// páginas fica em frontend/security-headers.js.
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
-      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-      fontSrc: ["'self'", "https://fonts.gstatic.com"],
-      imgSrc: ["'self'", "data:", "blob:", "https:"],
-      connectSrc: ["'self'", "ws:", "wss:", "http://localhost:*", "https:"],
+      scriptSrc: ["'none'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      fontSrc: ["'self'"],
+      imgSrc: ["'self'", "data:", "blob:"],
+      connectSrc: ["'self'"],
       frameSrc: ["'self'"],
       objectSrc: ["'none'"],
       upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null,
@@ -94,7 +96,11 @@ app.use(
 import { withoutPasswordHash } from './utils/json-response-guard';
 app.set('json replacer', withoutPasswordHash);
 
-// Rate limiting global — 100 req/min por IP (rotas de auth têm limites próprios mais restritos)
+// Avisos do navegador sobre a regra de origens do site: antes do limite global, que é da pessoa
+import cspReportRoutes from './routes/csp-report.routes';
+app.use('/api/csp-report', cspReportRoutes);
+
+// Rate limiting global — por pessoa logada, ou por IP sem sessão (rotas de auth têm limites próprios mais restritos)
 app.use('/api', apiRateLimiter);
 
 // Conector do super painel: guarda própria (HMAC), antes do parser global e do contexto de município
@@ -447,6 +453,7 @@ try { require('./jobs/revertExpiredDelegations.job').initRevertExpiredDelegation
 // Prazo de guarda das conversas (LGPD) — só age se ativado em Super-admin › Privacidade
 try { require('./jobs/privacy-retention.job').initPrivacyRetentionJob(); } catch (e) { logger.error('Failed to start privacy retention job', { error: e }); }
 try { require('./jobs/citizen-field-crypto.job').initCitizenFieldCryptoJob(); } catch (e) { logger.error('Failed to start citizen field crypto job', { error: e }); }
+try { require('./jobs/log-cleanup.job').initLogCleanupJob(); } catch (e) { logger.error('Failed to start log cleanup job', { error: e }); }
 try { require('./jobs/doc-reading.job').initDocReadingJob(); } catch (e) { logger.error('Failed to start document reading job', { error: e }); }
 try { require('./jobs/readiness.job').initReadinessJob(); } catch (e) { logger.error('Failed to start readiness job', { error: e }); }
 try { require('./jobs/org-chart-startup.job').initOrgChartStartupSync(); } catch (e) { logger.error('Failed to start org chart sync', { error: e }); }

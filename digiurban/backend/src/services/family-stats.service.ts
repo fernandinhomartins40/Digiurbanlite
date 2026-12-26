@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma';
+import { tolerateUnreadable } from './citizen-field-crypto/extension';
 import { Decimal } from '@prisma/client/runtime/library';
 
 /**
@@ -66,7 +67,7 @@ export class FamilyStatsService {
     });
 
     // Buscar dados do responsável (chefe da família)
-    const head = await prisma.citizen.findUnique({
+    const head = await tolerateUnreadable(() => prisma.citizen.findUnique({
       where: { id: headId },
       select: {
         id: true,
@@ -74,7 +75,7 @@ export class FamilyStatsService {
         birthDate: true,
         familyIncome: true
       }
-    });
+    }));
 
     if (!head) {
       throw new Error('Cidadão responsável não encontrado');

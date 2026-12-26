@@ -16,7 +16,7 @@ import { prisma } from '../../lib/prisma';
 import { runAsPlatform, tryGetTenantId } from '../../lib/tenant-context';
 import { forEachActiveTenant } from '../../lib/tenant-iterator';
 import { uploadUrlToDiskPath } from '../../config/upload';
-import { analyzeReading, EngineCode, EngineLine, ExpectedPerson } from './rules';
+import { analyzeReading, EngineCode, EngineLine, ExpectedPerson, READING_RULES_VERSION } from './rules';
 
 export type ReadingSource = 'CITIZEN_DOCUMENT' | 'PROTOCOL_DOCUMENT';
 
@@ -24,6 +24,8 @@ const ENGINE_URL = (process.env.DOC_ENGINE_URL || 'http://ultrazend-doc-engine:8
 const ENGINE_TOKEN = process.env.DOC_ENGINE_TOKEN || '';
 const LOOKBACK_MS = 3 * 24 * 60 * 60 * 1000;
 const BATCH = 25;
+/** Leituras antigas refeitas por volta, somando todos os municípios: a foto nova tem prioridade */
+const REREAD_PER_SWEEP = 10;
 
 class EngineUnavailable extends Error {}
 
@@ -117,7 +119,7 @@ interface ReadTarget {
 
 async function saveReading(target: ReadTarget, data: Record<string, unknown>) {
   const tenantId = tryGetTenantId() || null;
-  const values = { tenantId, fileKey: target.fileKey, ...data };
+  const values = { tenantId, fileKey: target.fileKey, rulesVersion: READING_RULES_VERSION, ...data };
   await prisma.documentReading.upsert({
     where: { source_documentId: { source: target.source, documentId: target.documentId } },
     create: { source: target.source, documentId: target.documentId, ...(values as any) },
@@ -152,6 +154,30 @@ async function readTarget(target: ReadTarget) {
   });
 }
 
+interface DocumentRow {
+  id: string;
+  mimeType: string | null;
+  documentType: string | null;
+}
+
+const citizenTarget = (doc: DocumentRow & { filePath: string; citizen: ExpectedPerson | null }): ReadTarget => ({
+  source: 'CITIZEN_DOCUMENT',
+  documentId: doc.id,
+  fileKey: doc.filePath,
+  mimeType: doc.mimeType,
+  documentType: doc.documentType,
+  person: doc.citizen || {},
+});
+
+const protocolTarget = (doc: DocumentRow & { fileUrl: string | null; protocol: { citizen: ExpectedPerson | null } | null }): ReadTarget => ({
+  source: 'PROTOCOL_DOCUMENT',
+  documentId: doc.id,
+  fileKey: doc.fileUrl as string,
+  mimeType: doc.mimeType,
+  documentType: doc.documentType,
+  person: doc.protocol?.citizen || {},
+});
+
 /** Fotos novas/reenviadas do município atual que ainda não foram lidas */
 async function pendingTargets(): Promise<ReadTarget[]> {
   const since = new Date(Date.now() - LOOKBACK_MS);
@@ -184,22 +210,8 @@ async function pendingTargets(): Promise<ReadTarget[]> {
   ]);
 
   const targets: ReadTarget[] = [
-    ...citizenDocs.map((doc) => ({
-      source: 'CITIZEN_DOCUMENT' as const,
-      documentId: doc.id,
-      fileKey: doc.filePath,
-      mimeType: doc.mimeType,
-      documentType: doc.documentType,
-      person: doc.citizen || {},
-    })),
-    ...protocolDocs.map((doc) => ({
-      source: 'PROTOCOL_DOCUMENT' as const,
-      documentId: doc.id,
-      fileKey: doc.fileUrl as string,
-      mimeType: doc.mimeType,
-      documentType: doc.documentType,
-      person: doc.protocol?.citizen || {},
-    })),
+    ...citizenDocs.map(citizenTarget),
+    ...protocolDocs.map(protocolTarget),
   ];
   if (!targets.length) return [];
 
@@ -211,34 +223,90 @@ async function pendingTargets(): Promise<ReadTarget[]> {
   return targets.filter((target) => seen.get(`${target.source}:${target.documentId}`) !== target.fileKey);
 }
 
+const OUTDATED = { status: 'DONE', rulesVersion: { lt: READING_RULES_VERSION } };
+
+/**
+ * Fotos lidas com regras antigas, da mais recente para a mais velha. Refeita, a leitura
+ * fica com a versão atual e sai desta lista (rodar de novo não repete nada).
+ */
+async function outdatedTargets(limit: number): Promise<ReadTarget[]> {
+  const old = await prisma.documentReading.findMany({
+    where: OUTDATED,
+    select: { id: true, source: true, documentId: true },
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+  });
+  if (!old.length) return [];
+  const idsOf = (source: ReadingSource) => old.filter((reading) => reading.source === source).map((reading) => reading.documentId);
+  const person = { select: { name: true, cpf: true, birthDate: true } } as const;
+  const [citizenDocs, protocolDocs] = await Promise.all([
+    prisma.citizenDocument.findMany({
+      where: { id: { in: idsOf('CITIZEN_DOCUMENT') } },
+      select: { id: true, filePath: true, mimeType: true, documentType: true, citizen: person },
+    }),
+    prisma.protocolDocument.findMany({
+      where: { id: { in: idsOf('PROTOCOL_DOCUMENT') }, fileUrl: { not: null } },
+      select: { id: true, fileUrl: true, mimeType: true, documentType: true, protocol: { select: { citizen: person } } },
+    }),
+  ]);
+  const targets = [...citizenDocs.map(citizenTarget), ...protocolDocs.map(protocolTarget)];
+  const found = new Set(targets.map((target) => `${target.source}:${target.documentId}`));
+  // documento apagado: não há o que ler de novo, e a leitura não volta para a fila
+  const gone = old.filter((reading) => !found.has(`${reading.source}:${reading.documentId}`)).map((reading) => reading.id);
+  if (gone.length) await prisma.documentReading.updateMany({ where: { id: { in: gone } }, data: { rulesVersion: READING_RULES_VERSION } });
+  return targets;
+}
+
 let running = false;
 
-/** Uma volta da leitura em todos os municípios. Motor fora do ar: para e tenta na próxima. */
-export async function runDocReadingSweep(): Promise<{ read: number; skipped: boolean }> {
-  if (running) return { read: 0, skipped: true };
+/** Terminada a fila, a rotina nem percorre os municípios de novo */
+const hasOutdated = () => runAsPlatform(async () => Boolean(await prisma.documentReading.findFirst({ where: OUTDATED, select: { id: true } })));
+
+async function readAll(targets: ReadTarget[]): Promise<number> {
+  let read = 0;
+  for (const target of targets) {
+    try {
+      await readTarget(target);
+      read += 1;
+    } catch (error) {
+      if (error instanceof EngineUnavailable) throw error;
+      await saveReading(target, { status: 'FAILED', note: String((error as Error)?.message || error).slice(0, 300) });
+    }
+  }
+  return read;
+}
+
+/**
+ * Uma volta da leitura em todos os municípios. Motor fora do ar: para e tenta na próxima.
+ * `reread`: depois das fotos novas, refaz um pouco do que foi lido com regras antigas.
+ */
+export async function runDocReadingSweep(options: { reread?: boolean } = {}): Promise<{ read: number; reread: number; skipped: boolean }> {
+  if (running) return { read: 0, reread: 0, skipped: true };
   const settings = await getDocScannerSettings();
-  if (!settings.readingEnabled) return { read: 0, skipped: true };
+  if (!settings.readingEnabled) return { read: 0, reread: 0, skipped: true };
   running = true;
   let read = 0;
+  let reread = 0;
   try {
     await forEachActiveTenant('doc-reading', async () => {
-      for (const target of await pendingTargets()) {
-        try {
-          await readTarget(target);
-          read += 1;
-        } catch (error) {
-          if (error instanceof EngineUnavailable) throw error;
-          await saveReading(target, { status: 'FAILED', note: String((error as Error)?.message || error).slice(0, 300) });
-        }
-      }
+      read += await readAll(await pendingTargets());
     });
+    if (options.reread && (await hasOutdated())) {
+      let left = REREAD_PER_SWEEP;
+      await forEachActiveTenant('doc-reading-again', async () => {
+        if (left <= 0) return;
+        const targets = await outdatedTargets(left);
+        left -= targets.length;
+        reread += await readAll(targets);
+      });
+    }
   } catch (error) {
     if (!(error instanceof EngineUnavailable)) throw error;
     console.warn('[doc-reading] motor de leitura indisponível, tenta de novo depois:', error.message);
   } finally {
     running = false;
   }
-  return { read, skipped: false };
+  return { read, reread, skipped: false };
 }
 
 let kickTimer: NodeJS.Timeout | null = null;

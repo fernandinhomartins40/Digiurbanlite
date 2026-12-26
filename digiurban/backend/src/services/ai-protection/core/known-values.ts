@@ -3,11 +3,12 @@
  * forte, porque não depende de adivinhar.
  */
 import { EntityKind, KnownValue } from './types';
-import { Masker, Span, Word, escapeRegExp, fold, sanitize, splitWords } from './text';
+import { Masker, Span, Word, escapeRegExp, fold, mergeSpans, sanitize, splitWords } from './text';
 import {
   AMBIGUOUS_FIRST, COMMON, PARTICLES, PLACE, RELATIONS, STOPWORDS, STREETS, TITLES_STRONG, TITLES_WEAK, isAmbiguousName, isVocabulary,
 } from './vocabulary';
 import { afterPlace, isMixedCase } from './names';
+import { buildIdentity, sound, type Identity } from './identity';
 
 const PERSON_KINDS = new Set<EntityKind>(['PESSOA']);
 const SEP = '[^a-z0-9\\n\\uE000-\\uF8FF]';
@@ -131,6 +132,8 @@ export interface KnownMatcher {
   maskExact(text: string, masker: Masker): string;
   /** nomes: completo, primeiro nome, sobrenomes, apelido comum e erro leve de digitação */
   maskPeople(text: string, masker: Masker): string;
+  /** quando dois trechos são o mesmo valor; já leu `texts`, tudo o que a chamada vai enviar */
+  identity(texts: string[]): Identity;
 }
 
 export function buildKnownMatcher(known: readonly KnownValue[]): KnownMatcher {
@@ -167,6 +170,11 @@ export function buildKnownMatcher(known: readonly KnownValue[]): KnownMatcher {
     },
     maskPeople(text, masker) {
       return people.length ? masker.apply(text, findPeople(text, people)) : text;
+    },
+    identity(texts) {
+      const identity = buildIdentity(people, known.filter((item) => item.kind === 'TEL').map((item) => sanitize(String(item.value))));
+      if (people.length) for (const text of texts) identity.scan(text, mergeSpans(findPeople(text, people)));
+      return identity;
     },
   };
 }
@@ -223,15 +231,6 @@ function nicknames(first: string): string[] {
     list.push(`${first}z${end}`, first + end);
   }
   return list.filter((n) => !isVocabulary(n));
-}
-
-/** Mesma pronúncia aproximada: Gonçalves/Gonsalves, Luiz/Luis, Thiago/Tiago. */
-function sound(word: string): string {
-  return word
-    .replace(/ph/g, 'f').replace(/[ck]h/g, 'x').replace(/(?<![ln])h/g, '')
-    .replace(/qu(?=[ei])/g, 'k').replace(/c(?=[ei])/g, 's').replace(/[cq]/g, 'k')
-    .replace(/g(?=[ei])/g, 'j').replace(/z/g, 's').replace(/y/g, 'i').replace(/w/g, 'v')
-    .replace(/(.)\1/g, '$1');
 }
 
 /** Uma letra trocada, a mais, a menos ou invertida. */

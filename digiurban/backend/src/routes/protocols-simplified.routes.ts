@@ -33,6 +33,7 @@ import {
   ProtocolQueueView
 } from '../services/protocol-access.service';
 import { escapeHtml } from '../utils/escape-html';
+import { tolerateUnreadable } from '../services/citizen-field-crypto/extension';
 import { getUserDepartmentCodes } from '../middleware/department-access';
 import { renderPdfFromHtml } from '../utils/render-pdf';
 
@@ -992,7 +993,7 @@ router.get('/:id', requireMinRole(UserRole.USER), async (req, res) => {
     const user = authReq.user;
     const { id } = req.params;
 
-    const protocol = await prisma.protocolSimplified.findFirst({
+    const protocol = await tolerateUnreadable(() => prisma.protocolSimplified.findFirst({
       where: { id },
       include: {
         citizen: {
@@ -1060,7 +1061,7 @@ router.get('/:id', requireMinRole(UserRole.USER), async (req, res) => {
           orderBy: { createdAt: 'asc' }
         }
       }
-    });
+    }));
 
     if (!protocol) {
       return res.status(404).json({

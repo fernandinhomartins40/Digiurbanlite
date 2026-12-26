@@ -12,6 +12,8 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { runAsPlatform } from '../../lib/tenant-context';
+import { openSecret } from '../platform-secrets.service';
+import { CARDS_KEY_NAME } from '../citizen-cards/card-crypto';
 import { isSealedValue, openValue, sealValue, SEALED_PREFIX, SENSITIVE_FIELDS, withoutPrefix } from './fields';
 import { forgetOptions } from './options';
 
@@ -64,6 +66,25 @@ async function countRows(): Promise<Record<'citizens' | 'people', FieldCipherCou
   return out;
 }
 
+/** Padrão do docker-compose, público no repositório: com ele, quem copiar o banco abre a chave */
+const PUBLIC_JWT_SECRET = 'digiurban-super-secret-change-in-production';
+
+/** null = ainda não existe chave; false = existe, mas não abre com o JWT_SECRET atual */
+async function isKeyReadable(): Promise<boolean | null> {
+  const stored = await prisma.platformSecret.findUnique({ where: { key: CARDS_KEY_NAME }, select: { valueEnc: true } });
+  if (!stored) return null;
+  try {
+    openSecret(stored.valueEnc);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function readStatus() {
+  return { options: await readOptions(), counts: await countRows(), running, keyReadable: await isKeyReadable() };
+}
+
 async function readOptions() {
   return prisma.privacyRetentionSettings.upsert({
     where: { id: 'singleton' },
@@ -74,7 +95,7 @@ async function readOptions() {
 }
 
 export async function getFieldCipherStatus() {
-  return runAsPlatform(async () => ({ options: await readOptions(), counts: await countRows(), running }));
+  return runAsPlatform(readStatus);
 }
 
 /** Liga/desliga. Só liga a gravação se a chave cifra e abre de verdade. */
@@ -84,14 +105,19 @@ export async function setFieldCipherOptions(input: { write?: boolean; convert?: 
     const write = input.write ?? current.fieldCipherWrite;
     if (input.convert && !write) throw new FieldCipherError(409, 'Ligue primeiro a proteção dos cadastros novos');
     if (write && running === 'OPEN') throw new FieldCipherError(409, 'A volta para texto comum está em andamento. Espere terminar.');
-    if (write && !current.fieldCipherWrite) await checkKey();
+    if (write && !current.fieldCipherWrite) {
+      if (process.env.JWT_SECRET === PUBLIC_JWT_SECRET) {
+        throw new FieldCipherError(409, 'O servidor está usando o JWT_SECRET padrão, que é público. Peça ao responsável técnico para trocá-lo antes de ligar a proteção.');
+      }
+      await checkKey();
+    }
     await prisma.privacyRetentionSettings.update({
       where: { id: 'singleton' },
       // sem a gravação ligada, converter não faz sentido: o próximo cadastro sairia em texto comum
       data: { fieldCipherWrite: write, fieldCipherConvert: write && (input.convert ?? current.fieldCipherConvert) },
     });
     forgetOptions();
-    return { options: await readOptions(), counts: await countRows(), running };
+    return readStatus();
   });
 }
 
@@ -126,8 +152,8 @@ const onlyThisValue = (count: () => void) => (error: unknown) => {
   return undefined;
 };
 
-/** Percorre por id. Devolve false quando parou no limite de lotes. */
-async function eachBatch(model: string, table: string, test: (field: string) => Prisma.Sql, maxBatches: number, handle: (row: Row) => Promise<void>): Promise<boolean> {
+/** Percorre por id. Devolve false quando parou antes do fim: limite de lotes, ou `handle` respondeu 'STOP'. */
+async function eachBatch(model: string, table: string, test: (field: string) => Prisma.Sql, maxBatches: number, handle: (row: Row) => Promise<void | 'STOP'>): Promise<boolean> {
   const columns = Prisma.join(SENSITIVE_FIELDS[model].map(column));
   let after = '';
   for (let batch = 0; batch < maxBatches; batch += 1) {
@@ -135,7 +161,7 @@ async function eachBatch(model: string, table: string, test: (field: string) => 
       SELECT id, ${columns} FROM ${Prisma.raw(table)}
       WHERE id > ${after} AND (${anyOf(model, test)})
       ORDER BY id LIMIT ${BATCH}`);
-    for (const row of rows) await handle(row);
+    for (const row of rows) if ((await handle(row)) === 'STOP') return false;
     if (rows.length < BATCH) return true;
     after = rows[rows.length - 1].id;
   }
@@ -155,11 +181,10 @@ async function convert(direction: Direction, maxBatches: number, shouldStop: () 
       let stopped = false;
       for (const { model, table } of TABLES) {
         const finished = await eachBatch(model, table, direction === 'SEAL' ? isPlainSql : isSealedSql, maxBatches, async (row) => {
-          if (stopped) return;
           if ((sinceCheck += 1) >= BATCH) {
             sinceCheck = 0;
             stopped = await shouldStop();
-            if (stopped) return;
+            if (stopped) return 'STOP';
           }
           const changes: Record<string, string> = {};
           for (const field of SENSITIVE_FIELDS[model]) {
@@ -178,7 +203,8 @@ async function convert(direction: Direction, maxBatches: number, shouldStop: () 
             SET ${Prisma.join(fields.map((field) => Prisma.sql`${column(field)} = ${changes[field]}`))}
             WHERE id = ${row.id} AND ${Prisma.join(fields.map((field) => Prisma.sql`${column(field)} = ${row[field]}`), ' AND ')}`);
         });
-        result.finished = result.finished && finished && !stopped;
+        result.finished = result.finished && finished;
+        if (stopped) break;
       }
       await prisma.privacyRetentionSettings.update({
         where: { id: 'singleton' },

@@ -7,6 +7,15 @@
  * identidade (CIN). NUNCA decide sozinho: o resultado é um aviso para o servidor.
  */
 
+/**
+ * Versão das regras, gravada em cada leitura. AUMENTE quando mudar algo que altera o
+ * resultado (tipo do documento, nome, CPF, data, MRZ): a rotina lê de novo, aos poucos,
+ * o que foi lido com versão menor.
+ *   1 = até 25/12/2026: a CNH entregue como identidade saía como "outro documento"
+ *   2 = CNH aceita como identidade; cartão CNPJ reconhecido (commit e709df11)
+ */
+export const READING_RULES_VERSION = 2;
+
 export type DocKind =
   | 'CIN'
   | 'RG'

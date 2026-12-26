@@ -296,7 +296,7 @@ async function notifyPendingCreated(pendingId: string) {
     'SERVER',
     pending.createdBy,
     creator?.name || 'Servidor',
-    `Nova pendencia registrada: ${pending.title}`
+    `Pedimos ao cidadão: ${pending.title}`
   );
 
   if (citizenAction) {
@@ -336,7 +336,7 @@ async function notifyPendingCreated(pendingId: string) {
       recipientType: 'user',
       recipientId: pending.protocol.currentAssignedUserId,
       type: 'PROTOCOL_PENDING_CREATED',
-      title: `Pendencia registrada no protocolo ${pending.protocol.number}`,
+      title: `Falta algo no pedido ${pending.protocol.number}`,
       message: pending.title,
       data: {
         protocolId: pending.protocol.id,
@@ -379,7 +379,7 @@ async function notifyPendingResolved(
     resolverName,
     resolvedByCitizen
       ? `Pendencia respondida pelo cidadao: ${pending.title}`
-      : `Pendencia resolvida pela equipe: ${pending.title}`
+      : `Resposta conferida pela equipe: ${pending.title}`
   );
 
   if (resolvedByCitizen && pending.protocol.currentAssignedUserId) {
@@ -448,7 +448,7 @@ async function notifyPendingSubmitted(
     submittedBy === pending.protocol.citizenId ? 'CITIZEN' : 'SERVER',
     submittedBy,
     submitterName,
-    `Resposta enviada para a pendencia: ${pending.title}`
+    `Resposta enviada: ${pending.title}`
   );
 
   if (pending.protocol.currentAssignedUserId) {
@@ -552,7 +552,7 @@ async function notifyPendingCancelled(
       recipientId: pending.protocol.citizenId,
       type: 'PROTOCOL_PENDING_CANCELLED',
       title: `Pendencia atualizada no protocolo ${pending.protocol.number}`,
-      message: `A equipe cancelou a pendencia: ${pending.title}`,
+      message: `Não é mais preciso responder: ${pending.title}`,
       data: {
         protocolId: pending.protocol.id,
         protocolNumber: pending.protocol.number,
@@ -1302,14 +1302,18 @@ export async function createDocumentPending(
     stageId?: string;
     documentId?: string;
     sourceType?: string;
+    reason?: string;
   } = {}
 ) {
   return createPending({
     protocolId,
     stageId: options.stageId,
     type: PendingType.DOCUMENT,
-    title: `Documento pendente: ${documentType}`,
-    description: `E necessario enviar o documento: ${documentType}`,
+    title: options.reason ? `Enviar de novo: ${documentType}` : `Documento pendente: ${documentType}`,
+    // o motivo da recusa vai junto: sem ele a pessoa manda a mesma foto de novo
+    description: options.reason
+      ? `Envie de novo: ${documentType}. Motivo: ${options.reason}`
+      : `Falta enviar: ${documentType}`,
     createdBy,
     dueDate,
     blocksProgress: true,

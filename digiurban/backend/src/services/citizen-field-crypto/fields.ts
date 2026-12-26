@@ -42,3 +42,14 @@ export async function openValue(model: string, field: string, id: string, stored
 export function unreadableFields(row: object, model: 'Citizen' | 'Person' = 'Citizen'): string[] {
   return SENSITIVE_FIELDS[model].filter((field) => field in row && (row as Record<string, unknown>)[field] === undefined);
 }
+
+/**
+ * Antes de gravar por cima: tira de `changes` o vazio de um campo que só está
+ * ilegível. Valor novo digitado vale quando o estragado é só aquele; se é a
+ * chave que não abre, lança CardKeyError: o que está guardado ainda pode voltar.
+ */
+export async function keepUnreadable(stored: { id: string }, changes: Record<string, unknown>): Promise<void> {
+  const unreadable = unreadableFields(stored).filter((field) => changes[field] !== undefined);
+  for (const field of unreadable) if (!changes[field]) delete changes[field];
+  if (unreadable.some((field) => changes[field])) await sealValue('Citizen', 'rg', stored.id, 'teste');
+}

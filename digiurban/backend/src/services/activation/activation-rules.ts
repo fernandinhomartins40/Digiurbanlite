@@ -27,7 +27,7 @@ export interface ActivationStep {
   titulo: string;
   texto: string;
   feito: boolean;
-  /** tela que resolve o passo; null = depende da equipe DigiUrban */
+  /** tela que resolve o passo; null = depende da equipe Digiurban */
   link: string | null;
 }
 
@@ -46,7 +46,7 @@ export function buildActivationSteps(f: ActivationFacts): ActivationResult {
       titulo: 'Brasão e dados do município',
       texto: f.hasLogo
         ? 'O brasão já aparece nos documentos e no portal.'
-        : 'Envie o brasão e os dados da prefeitura para a equipe DigiUrban colocar no sistema.',
+        : 'Envie o brasão e os dados da prefeitura para a equipe Digiurban colocar no sistema.',
       feito: f.hasLogo,
       link: null,
     },

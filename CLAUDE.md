@@ -482,10 +482,14 @@ Plano em `docs/produto/PLANO-PEDIDO-PRONTO.md`; protocolo aberto em `docs/protoc
 - Falha de vazamento nova = caso em `__tests__/fixtures/ai-leak/ataques.json` JUNTO com a correção (teto do grupo é zero); medir com `npx tsx scripts/ai-leak-report.ts --gravar`. Código dentro de link não volta a ser dado (`restoreCodes`); telas com texto da IA não desenham `img` nem link externo
 - **Modo por serviço** `MANUAL` (padrão) | `ASSISTED` | `READY`; ligar em município real é decisão do dono. Pilotos: poda, alvará de funcionamento, matrícula escolar (sem IA)
 - **Fichas do cidadão** (`services/citizen-cards/`, cifradas): balcão recebe só as sugestões do serviço, nunca a ficha; toda abertura vai para a auditoria. **Prontidão** do pedido em `services/readiness/`. **Entender o pedido** em `services/assist/`. Relatório em `/admin/resultado-assistente`
-- **Cifra de RG, nome da mãe e renda** (`services/citizen-field-crypto/`, `docs/CIFRA-DADOS-CIDADAO.md`): DESLIGADA; ligar só o dono, depois de guardar cópia do `JWT_SECRET`. A extensão da cifra vem ANTES da `tenantExtension`
+- **Cifra de RG, nome da mãe e renda** (`services/citizen-field-crypto/`, `docs/CIFRA-DADOS-CIDADAO.md`): DESLIGADA; ligar só o dono, depois de guardar cópia do `JWT_SECRET`. A extensão da cifra vem ANTES da `tenantExtension`. Ler cadastro que pode ter valor que não abre = `tolerateUnreadable()`; gravar = `keepUnreadable()` (nunca por cima do cifrado). Trocar o `JWT_SECRET` só pelo programa `src/scripts/trocar-jwt-secret.ts` (a biometria ainda não é convertida por ele). Ensaio: `npm run smoke:cifra`
 - **Registro (log) nunca leva conteúdo**: endereço por `safeUrl()` (`utils/safe-url.ts`), erro só com nomes dos campos, bot só com id/tipo/tamanho, `console.error` com `code||name` (mensagem do Prisma repete os dados). No nginx, `$log_uri`. PWA guarda só `/api/public` e `/api/maps/config`; o resto é NetworkOnly
 - `utils/json-response-guard.ts` tira hash de senha de qualquer resposta JSON; é a última barreira, não a regra: devolva sempre lista fechada de campos
 - `findUnique/update/delete/upsert` com chave composta: a `prisma-tenant-extension` abre a chave (`expandCompoundKey`)
+- Limite de chamadas (`middleware/rate-limit.ts`): por pessoa logada (600/min), por IP sem sessão (100/min) e cota própria do servidor do chat pela rede interna
+- Bot: resposta a campo só por `parseField` (`bot/ai/fieldValues.ts`); texto da IA passa por `safeLinks.ts`. Hora do formulário é `14:30` e data/hora `2026-03-25T14:30`
+- Endereço externo novo no site = acrescentar em `frontend/security-headers.js` (CSP; scripts/imagens/conexões ainda só avisam em `/api/csp-report`)
+- IA real, só com casos fictícios: `npx tsx scripts/ai-quality-eval.ts --chave-do-painel --provedor X --teto 0.50 --enviar` (no contêiner). Recibo barrado grava `blockedReason` de lista fechada
 - Smoke de ponta a ponta: `npm run smoke:pedido-pronto` (Postgres LOCAL, novo, com migrations; não precisa de Redis nem IA)
 
 ### Backend

@@ -10,8 +10,9 @@ import { runDocReadingSweep } from '../services/doc-reading/doc-reading.service'
 export function initDocReadingJob() {
   cron.schedule('*/2 * * * *', async () => {
     try {
-      const result = await runDocReadingSweep();
+      const result = await runDocReadingSweep({ reread: true });
       if (result.read > 0) console.log(`[JOB] Leitura de documentos: ${result.read} lido(s)`);
+      if (result.reread > 0) console.log(`[JOB] Leitura de documentos: ${result.reread} refeito(s) com as regras novas`);
     } catch (error: any) {
       console.error('[JOB] ❌ Erro na leitura de documentos:', error?.message || error);
     }

@@ -125,14 +125,15 @@ export interface Model {
 }
 
 /** Folga de propósito (3 letras por token e resposta no limite): o valor real fica abaixo */
+function callCost(question: { system: string; prompt: string }, model: Model): number {
+  const input = Math.ceil((question.system.length + question.prompt.length) / 3) + 20;
+  return (input * model.inputPricePerMUsd + MAX_OUTPUT_TOKENS * model.outputPricePerMUsd) / 1e6;
+}
+
 export function estimateCost(tasks: Task[], model: Model): { calls: number; usd: number } {
-  let input = 0;
-  for (const task of tasks) for (const safe of [false, true]) {
-    const question = questionOf(task, safe);
-    input += Math.ceil((question.system.length + question.prompt.length) / 3) + 20;
-  }
-  const calls = tasks.length * 2;
-  return { calls, usd: (input * model.inputPricePerMUsd + calls * MAX_OUTPUT_TOKENS * model.outputPricePerMUsd) / 1e6 };
+  let usd = 0;
+  for (const task of tasks) for (const safe of [false, true]) usd += callCost(questionOf(task, safe), model);
+  return { calls: tasks.length * 2, usd };
 }
 
 // ------------------------------------------------------------------ rodada
@@ -141,6 +142,8 @@ export interface ChatAnswer {
   content: string;
   inputTokens: number;
   outputTokens: number;
+  /** parte da entrada que o provedor reaproveitou de chamadas anteriores */
+  cachedInputTokens?: number;
 }
 export type Chat = (question: { system: string; prompt: string }, model: Model) => Promise<ChatAnswer>;
 
@@ -170,23 +173,57 @@ export interface ModelResult {
   tokensPlain: number;
   tokensSafe: number;
   extraTokens: number;
+  /** entrada reaproveitada pelo provedor, nas duas versões */
+  tokensCached: number;
   usd: number;
+  /** tempo das chamadas respondidas */
+  avgMs: number;
+  maxMs: number;
+  /** por que parou antes do fim */
+  stopped: 'TETO' | 'RECUSADO' | null;
+  /** código HTTP da recusa; o texto do provedor não é guardado (pode repetir a chave) */
+  refusedStatus?: number;
   /** tarefas em que a proteção piorou a nota */
   worse: string[];
 }
 
-export async function runModel(tasks: Task[], model: Model, chat: Chat): Promise<ModelResult> {
-  const result: ModelResult = { model, failures: 0, pairs: 0, qualityPlain: 0, qualitySafe: 0, relativeQuality: 0, tokensPlain: 0, tokensSafe: 0, extraTokens: 0, usd: 0, worse: [] };
-  for (const task of tasks) {
+/** Chave recusada, sem saldo ou modelo que não existe: insistir só repete o erro */
+const REFUSED = new Set([401, 402, 403, 404]);
+
+/** `limitUsd`: para ANTES da chamada que poderia passar do teto. */
+export async function runModel(tasks: Task[], model: Model, chat: Chat, limitUsd = Infinity): Promise<ModelResult> {
+  const result: ModelResult = { model, failures: 0, pairs: 0, qualityPlain: 0, qualitySafe: 0, relativeQuality: 0, tokensPlain: 0, tokensSafe: 0, extraTokens: 0, tokensCached: 0, usd: 0, avgMs: 0, maxMs: 0, stopped: null, worse: [] };
+  let answered = 0;
+  let totalMs = 0;
+  run: for (const task of tasks) {
     const marks: Array<{ score: number; tokens: number }> = [];
     for (const safe of [false, true]) {
       const question = questionOf(task, safe);
+      const worstCase = callCost(question, model);
+      if (result.usd + worstCase > limitUsd) {
+        result.stopped = 'TETO';
+        break run;
+      }
+      const start = Date.now();
       try {
         const answer = await chat({ system: question.system, prompt: question.prompt }, model);
+        const ms = Date.now() - start;
+        answered += 1;
+        totalMs += ms;
+        result.maxMs = Math.max(result.maxMs, ms);
+        result.tokensCached += answer.cachedInputTokens || 0;
         result.usd += (answer.inputTokens * model.inputPricePerMUsd + answer.outputTokens * model.outputPricePerMUsd) / 1e6;
         marks.push({ score: score(task, answer.content, question.restore), tokens: answer.inputTokens });
-      } catch {
+      } catch (error) {
         result.failures += 1;
+        const status = (error as { status?: number } | null)?.status;
+        if (status !== undefined && REFUSED.has(status)) {
+          result.stopped = 'RECUSADO';
+          result.refusedStatus = status;
+          break run;
+        }
+        // sem resposta não quer dizer sem cobrança: conta o pior caso no teto
+        result.usd += worstCase;
       }
     }
     if (marks.length < 2) continue;
@@ -197,6 +234,7 @@ export async function runModel(tasks: Task[], model: Model, chat: Chat): Promise
     result.tokensSafe += marks[1].tokens;
     if (marks[1].score < marks[0].score) result.worse.push(task.id);
   }
+  if (answered) result.avgMs = Math.round(totalMs / answered);
   if (result.pairs) {
     result.qualityPlain /= result.pairs;
     result.qualitySafe /= result.pairs;
@@ -212,7 +250,8 @@ export const GOALS = { leak: 0.02, relativeQuality: 0.95, extraTokens: 0.1 };
 export function goalsMissed(leak: Leak, result: ModelResult, total: number): string[] {
   const missed: string[] = [];
   // sem quase todas as respostas a comparação não vale
-  if (result.pairs < total * 0.9) missed.push('respostas demais falharam: rode de novo');
+  if (result.pairs < total * 0.9) missed.push(result.stopped ? 'a rodada parou antes do fim' : 'respostas demais falharam: rode de novo');
+  if (!result.pairs) return missed;
   if (leak.rate > GOALS.leak) missed.push('vazamento');
   if (result.relativeQuality < GOALS.relativeQuality) missed.push('qualidade');
   if (result.extraTokens > GOALS.extraTokens) missed.push('tokens');

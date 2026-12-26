@@ -24,7 +24,8 @@ async function contactEmailFor(tenantId: string | null) {
   return tenant?.replyTo || platform.settings.teamEmail || 'suporte@digiurban.com.br';
 }
 import { syncCitizenPersonIdentity } from '../services/person-identity.service';
-import { unreadableFields } from '../services/citizen-field-crypto/fields';
+import { keepUnreadable } from '../services/citizen-field-crypto/fields';
+import { CardKeyError } from '../services/citizen-cards/card-crypto';
 import { sendTemplatedMail } from '../services/mail/templated';
 import { countOpenProtocols, cancelOpenProtocols, deleteCitizenAccount, exportCitizenData, ownedDependentIds } from '../services/citizen-privacy.service';
 import { citizenTagsAndSuggestions } from '../services/citizen-tags.service';
@@ -1062,7 +1063,7 @@ router.put('/profile', asyncHandler(async (req: Request, res: Response) => {
     if (data.occupation !== undefined) updateData.occupation = data.occupation || null;
     if (data.familyIncome !== undefined) updateData.familyIncome = data.familyIncome || null;
     // Guardado mas ilegível agora (cifra): a tela mostrou vazio; não apagar o que está lá
-    for (const field of unreadableFields(citizen)) if (!updateData[field]) delete updateData[field];
+    await keepUnreadable(citizen, updateData);
 
     console.log('✅ Dados preparados para Prisma:', sanitizeForLog(updateData));
 
@@ -1154,6 +1155,11 @@ router.put('/profile', asyncHandler(async (req: Request, res: Response) => {
       citizen: citizenData
         });
   } catch (error: unknown) {
+    // proteção ligada e chave que não abre: recusa, em vez de gravar em texto comum
+    if (error instanceof CardKeyError) {
+      console.error('[citizen-auth] perfil não gravado: a chave da cifra não abre');
+      return res.status(503).json({ error: 'RG, nome da mãe e renda não podem ser alterados agora. Deixe esses campos como estavam para salvar o resto, e avise a prefeitura.' });
+    }
     console.error('Erro ao atualizar perfil:', error);
 
     if (error && typeof error === 'object' && 'name' in error && error.name === 'ZodError') {

@@ -15,8 +15,11 @@
  * Valor que não abre: ao pedir UM registro citando o campo no select, é erro
  * (assim a proteção da IA nunca segue sem o valor). Em lista, ou com o
  * registro inteiro, o campo vem `undefined`: ver unreadableFields().
+ * Tela que só mostra o dado usa tolerateUnreadable(): sem a chave, o campo sai
+ * vazio em vez de derrubar a tela inteira.
  */
 
+import { AsyncLocalStorage } from 'async_hooks';
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { isSealedValue, openValue, sealValue, SENSITIVE_FIELDS, withoutPrefix } from './fields';
@@ -40,6 +43,14 @@ export class FieldCipherUsageError extends Error {
     super(message);
     this.name = 'FieldCipherUsageError';
   }
+}
+
+const tolerant = new AsyncLocalStorage<true>();
+
+/** Para telas: valor que não abre vem `undefined` mesmo citado no select. NUNCA usar no que vai para a IA. */
+export function tolerateUnreadable<T>(work: () => PromiseLike<T>): Promise<T> {
+  // o await fica dentro: a consulta do Prisma só começa quando alguém espera por ela
+  return tolerant.run(true, async () => await work());
 }
 
 // ------------------------------------------------------------ filtro e ordem
@@ -271,7 +282,7 @@ async function run(client: unknown, model: string, operation: string, args: Dict
   const result = await query(next);
   if (read) {
     const pending: Promise<void>[] = [];
-    openRows(read.plan, result, ONE_ROW.has(operation), pending);
+    openRows(read.plan, result, ONE_ROW.has(operation) && !tolerant.getStore(), pending);
     if (pending.length) await Promise.all(pending);
   }
   return result;

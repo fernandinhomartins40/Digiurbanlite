@@ -5,6 +5,7 @@
 
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import type { Request } from 'express';
+import jwt from 'jsonwebtoken';
 import { RATE_LIMIT } from '../config/security';
 import { logger } from '../config/logger.config';
 
@@ -47,16 +48,47 @@ export const loginRateLimiter = rateLimit({
 });
 
 /**
- * Rate limiter mais permissivo para rotas gerais de API
+ * Quem está logado, pela sessão assinada (cookie de servidor ou de cidadão). Uma
+ * prefeitura inteira sai pelo mesmo IP e abrir um pedido gasta umas 25 chamadas: com
+ * a cota só por IP, dois servidores trabalhando já bloqueavam a repartição toda.
+ */
+const SESSION_COOKIE = /(?:^|;\s*)digiurban_(?:admin|citizen)_token=([^;]+)/g;
+export function sessionRateKey(req: Pick<Request, 'headers'>): string | null {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) return null;
+  for (const [, token] of (req.headers.cookie || '').matchAll(SESSION_COOKIE)) {
+    try {
+      const { userId, citizenId } = jwt.verify(decodeURIComponent(token), secret) as { userId?: string; citizenId?: string };
+      const id = userId || citizenId;
+      if (id) return `sessao:${id}`;
+    } catch {
+      // sessão vencida ou falsa conta na cota do IP
+    }
+  }
+  return null;
+}
+
+/**
+ * Chamada do servidor do chat, que fala com o backend direto pela rede interna. A cota
+ * de 100/min valia para as conversas de TODOS os cidadãos somadas. Quem vem de fora
+ * passa pelo nginx, que sempre põe o X-Forwarded-For, e segue na cota comum. A senha
+ * interna é conferida depois, na rota.
+ */
+export const isInternalNetworkCall = (req: Pick<Request, 'headers' | 'originalUrl'>): boolean =>
+  req.originalUrl.startsWith('/api/internal/') && !req.headers['x-forwarded-for'];
+
+/**
+ * Rate limiter das rotas gerais: 600/min por pessoa logada; 100/min por IP sem sessão;
+ * 6000/min para o servidor do chat
  */
 export const apiRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minuto
-  max: 100, // 100 requisições por minuto
+  max: (req) => (isInternalNetworkCall(req) ? 6000 : sessionRateKey(req) ? 600 : 100),
   message: {
     error: 'Too many requests',
     message: 'Muitas requisições. Por favor, aguarde um momento.',
   },
-  keyGenerator: tenantIpKey,
+  keyGenerator: (req) => (isInternalNetworkCall(req) ? `interno:${ipKeyGenerator(req.ip || '')}` : sessionRateKey(req) || tenantIpKey(req)),
   standardHeaders: true,
   legacyHeaders: false,
 });

@@ -130,6 +130,7 @@ if (process.env.NODE_ENV !== 'production') {
 
 // Log do caminho do banco ao inicializar (apenas uma vez)
 if (!globalThis.__prisma) {
-  console.log(`📊 Database: ${getDatabaseUrl()}`);
+  // sem usuário e senha: isto vai para o registro do servidor
+  console.log(`📊 Database: ${getDatabaseUrl().replace(/\/\/[^/]*@/, '//')}`);
   console.log('🗑️  Cascade delete extension ativada');
 }

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { UserRole } from '@prisma/client';
 import { adminAuthMiddleware, requireMinRole } from '../middleware/admin-auth';
 import { tryGetTenantId } from '../lib/tenant-context';
-import { listReceipts, PURPOSE_LABEL } from '../services/ai-receipts';
+import { BLOCK_REASONS, listReceipts, PURPOSE_LABEL } from '../services/ai-receipts';
 
 const router = Router();
 router.use(adminAuthMiddleware, requireMinRole(UserRole.ADMIN));
@@ -40,7 +40,7 @@ router.get('/', async (req: Request, res: Response) => {
       from: query.from ? startOf(query.from) : undefined,
       to: query.to ? new Date(startOf(query.to).getTime() + 86400000) : undefined,
     });
-    res.json({ success: true, ...result, purposes: PURPOSE_LABEL });
+    res.json({ success: true, ...result, purposes: PURPOSE_LABEL, blockedReasons: BLOCK_REASONS });
   } catch (error: any) {
     if (error instanceof z.ZodError) return res.status(400).json({ error: 'Confira os filtros escolhidos.' });
     console.error('[ai-receipts]', error?.code || error?.name);

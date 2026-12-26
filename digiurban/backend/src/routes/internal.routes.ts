@@ -9,6 +9,7 @@ import { Prisma } from '@prisma/client';
 import { internalAuthMiddleware } from '../middleware/internal-auth';
 import { internalTenantContextMiddleware } from '../middleware/internal-tenant-context';
 import { ensureProtocolDir, getProtocolFileUrl, uploadDocuments } from '../config/upload';
+import { recordNoConsent } from '../services/ai-receipts';
 import { AiBlockedError, AiUnavailableError, complete as aiComplete, decide as aiDecide, type KnownValue } from '../services/ai-gateway';
 import { NoCreditsError } from '../services/ai-gateway/billing';
 import { CITIZEN_KNOWN_SELECT, citizenKnownValues } from '../services/ai-gateway/known-people';
@@ -36,6 +37,8 @@ import {
 import * as dataFieldService from '../services/protocol-data-field.service';
 import { sanitizeDocumentId, mapUploadedFilesToDocuments } from '../utils/document-mapping';
 import { normalizeEmail, normalizeNullableString } from '../utils/identity';
+import { keepUnreadable } from '../services/citizen-field-crypto/fields';
+import { CardKeyError } from '../services/citizen-cards/card-crypto';
 import fs from 'fs';
 import path from 'path';
 
@@ -132,6 +135,12 @@ router.put('/citizens/:citizenId', async (req: Request, res: Response) => {
       }
     }
 
+    // Guardado mas ilegível agora (cifra): quem leu viu vazio; não apagar o que está lá
+    if (['rg', 'motherName', 'familyIncome'].some((field) => field in dataToUpdate)) {
+      const stored = await prisma.citizen.findFirst({ where: { id: citizenId } });
+      if (stored) await keepUnreadable(stored, dataToUpdate);
+    }
+
     // Endereço é um JSON: fazer merge com o endereço atual para permitir atualizações parciais
     // e suportar "pular" no complemento (fluxo envia sem o campo em vez de sobrescrever com "pular").
     if (dataToUpdate.address !== undefined) {
@@ -195,6 +204,7 @@ router.put('/citizens/:citizenId', async (req: Request, res: Response) => {
 
     res.json(citizen);
   } catch (error) {
+    if (error instanceof CardKeyError) return res.status(503).json({ error: 'RG, nome da mãe e renda não podem ser alterados agora.' });
     console.error('[internal.routes] Error in PUT /citizens/:citizenId', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -1391,6 +1401,7 @@ async function botAiContext(req: Request, res: Response) {
     select: { aiConsent: true, ...CITIZEN_KNOWN_SELECT },
   });
   if (citizen?.aiConsent !== true) {
+    if (citizen) await recordNoConsent(tenantId, citizenId, String(req.body?.purpose ?? PURPOSE_OF_TASK[String(req.body?.task)] ?? ''));
     res.status(403).json({ error: 'O cidadão não autorizou o uso de IA', code: 'AI_NO_CONSENT' });
     return null;
   }
