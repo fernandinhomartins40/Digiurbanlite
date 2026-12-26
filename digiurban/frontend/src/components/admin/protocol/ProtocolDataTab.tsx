@@ -10,7 +10,6 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Progress } from '@/components/ui/progress'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import {
   CheckCircle2,
   XCircle,
@@ -18,11 +17,11 @@ import {
   Clock,
   Info,
   Loader2,
-  History,
-  Filter
+  History
 } from 'lucide-react'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { useToast } from '@/hooks/use-toast'
+import { extractFieldsFromSchema } from '@/lib/schema-field-extractor'
 import { FieldHistoryDialog } from './FieldHistoryDialog'
 
 interface DataField {
@@ -57,6 +56,7 @@ interface FieldsStats {
 interface ProtocolDataTabProps {
   protocolId: string
   formData?: Record<string, any>
+  formSchema?: unknown
   metadata?: any
   onRefresh?: () => void
 }
@@ -112,6 +112,7 @@ function buildReadOnlyFieldsFromFormData(formData: Record<string, any>): DataFie
 export function ProtocolDataTab({
   protocolId,
   formData,
+  formSchema,
   onRefresh
 }: ProtocolDataTabProps) {
   const { apiRequest } = useAdminAuth()
@@ -126,7 +127,6 @@ export function ProtocolDataTab({
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null)
   const [editedValue, setEditedValue] = useState('')
   const [processingFieldId, setProcessingFieldId] = useState<string | null>(null)
-  const [filterStatus, setFilterStatus] = useState<string>('all') // all, pending, approved, rejected
   const [historyDialogOpen, setHistoryDialogOpen] = useState(false)
   const [selectedField, setSelectedField] = useState<{ key: string; label: string } | null>(null)
 
@@ -326,7 +326,7 @@ export function ProtocolDataTab({
 
   // Aprovar todos os campos
   const handleApproveAll = async () => {
-    if (!(await confirmDialog('Tem certeza que deseja aprovar todos os campos pendentes?'))) {
+    if (!(await confirmDialog('Aprovar todas as respostas que faltam conferir?'))) {
       return
     }
 
@@ -340,20 +340,20 @@ export function ProtocolDataTab({
 
       if (!response.ok) {
         const result = await response.json()
-        throw new Error(result.error || 'Erro ao aprovar campos')
+        throw new Error(result.error || 'Não foi possível aprovar as respostas')
       }
 
       const result = await response.json()
       toast({
-        title: 'Campos aprovados',
-        description: result.message || 'Todos os campos foram aprovados'
+        title: 'Respostas aprovadas',
+        description: 'Todas as respostas foram conferidas.'
       })
 
       await loadDataFields()
       if (onRefresh) onRefresh()
     } catch (error) {
       toast({
-        title: 'Erro ao aprovar campos',
+        title: 'Não foi possível aprovar as respostas',
         description: error instanceof Error ? error.message : 'Erro desconhecido',
         variant: 'destructive'
       })
@@ -362,10 +362,10 @@ export function ProtocolDataTab({
 
   const getStatusBadge = (status: string) => {
     const config = {
-      PENDING: { label: 'Pendente', className: 'bg-yellow-100 text-yellow-700', icon: Clock },
-      UNDER_REVIEW: { label: 'Em Análise', className: 'bg-blue-100 text-blue-700', icon: Clock },
+      PENDING: { label: 'Para conferir', className: 'bg-blue-100 text-blue-700', icon: Clock },
+      UNDER_REVIEW: { label: 'Para conferir', className: 'bg-blue-100 text-blue-700', icon: Clock },
       APPROVED: { label: 'Aprovado', className: 'bg-green-100 text-green-700', icon: CheckCircle2 },
-      REJECTED: { label: 'Rejeitado', className: 'bg-red-100 text-red-700', icon: XCircle },
+      REJECTED: { label: 'Correção pedida', className: 'bg-orange-100 text-orange-700', icon: XCircle },
       CORRECTED: { label: 'Corrigido', className: 'bg-purple-100 text-purple-700', icon: Clock }
     }
 
@@ -400,7 +400,7 @@ export function ProtocolDataTab({
             <Alert variant="destructive" className="mb-2">
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
-                <strong>Rejeitado:</strong> {field.rejectionReason}
+                <strong>Precisa corrigir:</strong> {field.rejectionReason}
               </AlertDescription>
             </Alert>
 
@@ -410,14 +410,14 @@ export function ProtocolDataTab({
                 onChange={(e) => setEditedValue(e.target.value)}
                 rows={3}
                 className="text-sm"
-                placeholder="Digite o novo valor..."
+                placeholder="Escreva o valor certo"
               />
             ) : (
               <Input
                 value={editedValue}
                 onChange={(e) => setEditedValue(e.target.value)}
                 className="text-sm"
-                placeholder="Digite o novo valor..."
+                placeholder="Escreva o valor certo"
               />
             )}
 
@@ -427,7 +427,7 @@ export function ProtocolDataTab({
                 onClick={() => handleCorrectField(field.id)}
                 disabled={isProcessing}
               >
-                {isProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Enviar Correção'}
+                {isProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Salvar correção'}
               </Button>
               <Button
                 size="sm"
@@ -450,7 +450,7 @@ export function ProtocolDataTab({
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>
-              <strong>Rejeitado:</strong> {field.rejectionReason}
+              <strong>Precisa corrigir:</strong> {field.rejectionReason}
             </AlertDescription>
           </Alert>
           <div className="flex items-center gap-2">
@@ -477,9 +477,9 @@ export function ProtocolDataTab({
           <div className="space-y-2">
             <div className="text-sm text-gray-900 font-medium mb-2">{field.fieldValue}</div>
             <div className="p-3 bg-gray-50 rounded space-y-2">
-              <Label className="text-xs">Motivo da rejeição</Label>
+              <Label className="text-xs">O que está errado</Label>
               <Textarea
-                placeholder="Ex: CPF inválido, área incompatível..."
+                placeholder="Escreva o que a pessoa precisa corrigir"
                 value={rejectionReason}
                 onChange={(e) => setRejectionReason(e.target.value)}
                 rows={2}
@@ -492,7 +492,7 @@ export function ProtocolDataTab({
                   onClick={() => handleRejectField(field.id)}
                   disabled={isProcessing}
                 >
-                  {isProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirmar Rejeição'}
+                  {isProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Pedir correção'}
                 </Button>
                 <Button
                   size="sm"
@@ -540,7 +540,7 @@ export function ProtocolDataTab({
               disabled={isProcessing}
             >
               <XCircle className="h-4 w-4 mr-1" />
-              Rejeitar
+              Pedir correção
             </Button>
           </div>
         </div>
@@ -554,7 +554,7 @@ export function ProtocolDataTab({
     return (
       <div className="flex items-center justify-center py-12">
         <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
-        <span className="ml-2 text-sm text-gray-600">Carregando campos...</span>
+        <span className="ml-2 text-sm text-gray-600">Carregando...</span>
       </div>
     )
   }
@@ -565,25 +565,18 @@ export function ProtocolDataTab({
         <Alert>
           <Info className="h-4 w-4" />
           <AlertDescription>
-            Este protocolo não possui campos de dados adicionais registrados.
-            Os dados básicos do cidadão e serviço estão disponíveis na aba "Resumo".
+            Este pedido não tem respostas de formulário. Os dados da pessoa estão em Resumo.
           </AlertDescription>
         </Alert>
       </div>
     )
   }
 
-  // Filtrar campos baseado no filtro selecionado
-  const filteredFields = fields.filter(field => {
-    if (filterStatus === 'all') return true
-    if (filterStatus === 'pending') return field.status === 'PENDING' || field.status === 'UNDER_REVIEW' || field.status === 'CORRECTED'
-    if (filterStatus === 'approved') return field.status === 'APPROVED'
-    if (filterStatus === 'rejected') return field.status === 'REJECTED'
-    return true
-  })
-
-  const requiredFields = filteredFields.filter(f => f.isRequired)
-  const optionalFields = filteredFields.filter(f => !f.isRequired)
+  const titles = new Map(extractFieldsFromSchema(formSchema as any).map((field) => [field.id, field.label]))
+  // o título da pergunta, não o nome tirado do código ("Motivo Poda")
+  const shown = fields.map((field) => ({ ...field, fieldLabel: titles.get(field.fieldKey) || field.fieldLabel }))
+  const requiredFields = shown.filter(f => f.isRequired)
+  const optionalFields = shown.filter(f => !f.isRequired)
 
   return (
     <div className="space-y-4">
@@ -592,9 +585,7 @@ export function ProtocolDataTab({
         <Alert>
           <Info className="h-4 w-4" />
           <AlertDescription>
-            Exibindo os dados informados na solicitação. Este protocolo ainda não
-            possui campos preparados para validação individual — os valores abaixo
-            são somente para consulta.
+            Estas são as respostas da pessoa, só para consulta.
           </AlertDescription>
         </Alert>
       )}
@@ -604,91 +595,20 @@ export function ProtocolDataTab({
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center justify-between">
-              <span>Progresso de Validação</span>
+              <span>Conferir as respostas</span>
               {stats.pending > 0 && (
                 <Button size="sm" variant="outline" onClick={handleApproveAll}>
-                  Aprovar Todos ({stats.pending})
+                  Aprovar todas
                 </Button>
               )}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {/* Barra de Progresso */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-gray-600">Aprovação Geral</span>
-                <span className="font-semibold text-gray-900">{stats.percentageApproved}%</span>
-              </div>
-              <Progress value={stats.percentageApproved} className="h-2" />
-              <div className="flex items-center justify-between text-xs text-gray-500">
-                <span>{stats.approved} de {stats.total} campos aprovados</span>
-                {stats.required > 0 && (
-                  <span className={stats.allRequiredApproved ? 'text-green-600 font-medium' : ''}>
-                    {stats.allRequiredApproved ? '✓ ' : ''}{fields.filter(f => f.isRequired && f.status === 'APPROVED').length}/{stats.required} obrigatórios
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Grid de Estatísticas */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-2 border-t">
-              <div className="text-center">
-                <div className="text-2xl font-bold text-gray-900">{stats.total}</div>
-                <div className="text-xs text-gray-500">Total de Campos</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-green-600">{stats.approved}</div>
-                <div className="text-xs text-gray-500">Aprovados</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-red-600">{stats.rejected}</div>
-                <div className="text-xs text-gray-500">Rejeitados</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-yellow-600">{stats.pending + stats.underReview + stats.corrected}</div>
-                <div className="text-xs text-gray-500">Pendentes</div>
-              </div>
-            </div>
-
-            {stats.allRequiredApproved && stats.required > 0 && (
-              <Alert className="bg-green-50 border-green-200">
-                <CheckCircle2 className="h-4 w-4 text-green-600" />
-                <AlertDescription className="text-green-800">
-                  ✓ Todos os {stats.required} campos obrigatórios foram aprovados!
-                </AlertDescription>
-              </Alert>
-            )}
+            <Progress value={stats.percentageApproved} className="h-2" />
+            <p className="text-sm text-gray-600">{stats.approved} de {stats.total} conferidos</p>
           </CardContent>
         </Card>
       )}
-
-      {/* Filtros */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Filter className="h-4 w-4" />
-            Filtrar Campos
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Tabs value={filterStatus} onValueChange={setFilterStatus}>
-            <TabsList className="grid w-full grid-cols-4">
-              <TabsTrigger value="all" className="text-xs">
-                Todos ({fields.length})
-              </TabsTrigger>
-              <TabsTrigger value="pending" className="text-xs">
-                Pendentes ({fields.filter(f => ['PENDING', 'UNDER_REVIEW', 'CORRECTED'].includes(f.status)).length})
-              </TabsTrigger>
-              <TabsTrigger value="approved" className="text-xs">
-                Aprovados ({fields.filter(f => f.status === 'APPROVED').length})
-              </TabsTrigger>
-              <TabsTrigger value="rejected" className="text-xs">
-                Rejeitados ({fields.filter(f => f.status === 'REJECTED').length})
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        </CardContent>
-      </Card>
 
       {/* Campos Obrigatórios */}
       {requiredFields.length > 0 && (
@@ -696,7 +616,7 @@ export function ProtocolDataTab({
           <CardHeader className="bg-gray-50">
             <CardTitle className="text-base flex items-center gap-2">
               <span className="text-red-600">*</span>
-              Campos Obrigatórios ({requiredFields.length})
+              Respostas obrigatórias
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-6">
@@ -728,7 +648,7 @@ export function ProtocolDataTab({
                     )}
                     {field.validatedAt && (
                       <div className="text-xs text-gray-500">
-                        Validado em {new Date(field.validatedAt).toLocaleDateString('pt-BR', {
+                        Conferido em {new Date(field.validatedAt).toLocaleDateString('pt-BR', {
                           day: '2-digit',
                           month: '2-digit',
                           year: 'numeric',
@@ -761,7 +681,7 @@ export function ProtocolDataTab({
           <CardHeader className="bg-blue-50">
             <CardTitle className="text-base flex items-center gap-2">
               <Info className="h-4 w-4 text-blue-600" />
-              Campos Opcionais ({optionalFields.length})
+              Outras respostas
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-6">
@@ -792,7 +712,7 @@ export function ProtocolDataTab({
                     )}
                     {field.validatedAt && (
                       <div className="text-xs text-gray-500">
-                        Validado em {new Date(field.validatedAt).toLocaleDateString('pt-BR', {
+                        Conferido em {new Date(field.validatedAt).toLocaleDateString('pt-BR', {
                           day: '2-digit',
                           month: '2-digit',
                           year: 'numeric',

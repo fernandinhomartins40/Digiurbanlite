@@ -135,8 +135,8 @@ export default function MaisPage() {
                 </span>
               </div>
               <div className="flex-1 min-w-0">
-                <p className="font-semibold text-gray-900 truncate">{citizen?.name}</p>
-                <p className="text-sm text-gray-600 truncate">
+                <p className="break-words font-semibold text-gray-900">{citizen?.name}</p>
+                <p className="text-sm text-gray-600">
                   CPF: {citizen?.cpf?.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '***.$2.$3-**')}
                 </p>
               </div>
@@ -176,7 +176,7 @@ export default function MaisPage() {
                         </span>
                       )}
                     </div>
-                    <p className="text-sm text-gray-600 truncate">{item.description}</p>
+                    <p className="text-sm text-gray-600">{item.description}</p>
                   </div>
                   <ChevronRight className="h-5 w-5 text-gray-400 flex-shrink-0" />
                 </div>
@@ -207,7 +207,7 @@ export default function MaisPage() {
                   </div>
                   <div className="flex-1 text-left min-w-0">
                     <p className="font-semibold text-red-600">{item.label}</p>
-                    <p className="text-sm text-red-500 truncate">{item.description}</p>
+                    <p className="text-sm text-red-500">{item.description}</p>
                   </div>
                   <ChevronRight className="h-5 w-5 text-red-400 flex-shrink-0" />
                 </div>

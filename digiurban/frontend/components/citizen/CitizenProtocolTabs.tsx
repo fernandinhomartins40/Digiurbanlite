@@ -56,11 +56,11 @@ export function CitizenProtocolTabs({
       case 'resumo':
         return 'Resumo'
       case 'pendings':
-        return 'Pendências'
+        return 'O que falta'
       case 'documents':
-        return 'Meus Documentos'
+        return 'Documentos'
       case 'generated':
-        return 'Documentos Gerados'
+        return 'Documentos da prefeitura'
       case 'messages':
         return 'Mensagens'
       case 'timeline':
@@ -77,7 +77,7 @@ export function CitizenProtocolTabs({
     // Pendências = vermelho
     if (tabId === 'pendings') {
       return (
-        <Badge variant="secondary" className="ml-2 bg-red-600 text-white">
+        <Badge variant="secondary" className="ml-2 bg-orange-600 text-white">
           {badgeCount}
         </Badge>
       )
@@ -107,12 +107,7 @@ export function CitizenProtocolTabs({
           <TabsTrigger
             key={tabId}
             value={tabId}
-            className={`
-              flex items-center gap-2 px-4 py-2 rounded-lg border
-              data-[state=active]:bg-blue-50 data-[state=active]:text-blue-900 data-[state=active]:border-blue-300
-              data-[state=inactive]:bg-white data-[state=inactive]:text-gray-700 data-[state=inactive]:border-gray-200
-              ${tabId === primaryTab ? 'ring-2 ring-blue-200 ring-offset-2' : ''}
-            `}
+            className={`flex items-center gap-2 rounded-lg border px-4 py-2 ${tabId === activeTab ? 'border-blue-300 bg-blue-50 text-blue-900 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-900 dark:data-[state=active]:bg-blue-500/20 dark:data-[state=active]:text-blue-200' : 'border-gray-200 bg-white text-gray-700'}`}
           >
             {getTabIcon(tabId)}
             <span className="font-medium">{getTabLabel(tabId)}</span>

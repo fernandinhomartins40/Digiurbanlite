@@ -380,14 +380,14 @@ export function ProtocolDocumentsManager({
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <FileText className="h-5 w-5" />
-            Gerenciamento de Documentos do Protocolo
+            Documentos da prefeitura
           </CardTitle>
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="documents" className="space-y-6">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="documents">Documentos</TabsTrigger>
-              <TabsTrigger value="generate">Gerar / Revisar</TabsTrigger>
+              <TabsTrigger value="generate">Gerar documento</TabsTrigger>
             </TabsList>
 
             <TabsContent value="documents" className="space-y-6">
@@ -395,7 +395,7 @@ export function ProtocolDocumentsManager({
                 <Alert>
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription>
-                    Nenhum documento foi gerado para este protocolo ainda.
+                    Nenhum documento gerado ainda.
                   </AlertDescription>
                 </Alert>
               ) : null}

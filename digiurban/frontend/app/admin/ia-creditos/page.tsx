@@ -50,6 +50,11 @@ const TASK_LABEL: Record<string, string> = {
   guidance: 'Respostas e orientações',
   match_service: 'Achar o serviço certo',
   assistant: 'Assistente dos servidores',
+  entender_pedido: 'Entender o pedido',
+  extrair_campos: 'Preencher campos do pedido',
+  resumir_pedido: 'Resumir pedidos para o servidor',
+  sugerir_resposta: 'Sugerir resposta ao cidadão',
+  'internal-process-summary': 'Resumir processo interno',
 }
 
 const KIND_LABEL: Record<string, string> = { PURCHASE: 'Compra', USAGE: 'Uso', GRANT: 'Bônus', REFUND: 'Estorno', ADJUST: 'Ajuste' }

@@ -380,7 +380,9 @@ export function downloadFile(url: string, filename: string): void {
  * Formata lista de formatos aceitos para exibição
  */
 export function formatAcceptedFormats(formats: string[]): string {
-  return formats.map(f => f.toUpperCase()).join(', ');
+  // ninguém precisa saber o que é JPEG: foto é foto
+  const names = formats.map((format) => (/^(jpe?g|png|webp|heic|heif)$/i.test(format.replace('.', '')) ? 'Foto' : format.replace('.', '').toUpperCase()));
+  return [...new Set(names)].sort((a, b) => Number(b === 'Foto') - Number(a === 'Foto')).join(' ou ');
 }
 
 /**

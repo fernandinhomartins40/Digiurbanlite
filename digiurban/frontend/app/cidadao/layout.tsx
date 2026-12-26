@@ -4,8 +4,8 @@ import { THEME_BOOT_SCRIPT } from '@/lib/lg-theme-boot'
 
 export const metadata: Metadata = {
   title: {
-    default: 'Portal do Cidadão - DigiUrban',
-    template: '%s | Portal do Cidadão - DigiUrban',
+    default: 'Portal do Cidadão - Digiurban',
+    template: '%s | Portal do Cidadão - Digiurban',
   },
   robots: {
     index: false,

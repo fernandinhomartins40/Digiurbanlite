@@ -74,12 +74,6 @@ export function ProtocolDocumentsTab({
     if (!response.ok) {
       throw new Error("Falha no upload do documento")
     }
-
-    const result = await response.json()
-    const uploaded = result.uploadedDocuments?.[0]
-    if (uploaded) {
-      console.log('[ProtocolDocumentsTab] Upload concluído', uploaded)
-    }
   }
 
   // Função para gerar URL de download correta
@@ -93,18 +87,7 @@ export function ProtocolDocumentsTab({
     // Para todos os outros casos (caminhos locais), usar a rota de download do backend
     // que tem toda a lógica de resolução de caminhos (legacy, protocols, etc)
     const baseUrl = getFullApiUrl(`/protocols/${protocolId}/documents/${doc.id}/download`)
-    const url = inline ? `${baseUrl}?inline=true` : baseUrl
-
-    console.log('[ProtocolDocumentsTab] Download URL:', {
-      docId: doc.id,
-      fileName: doc.fileName,
-      fileUrl: doc.fileUrl,
-      mimeType: doc.mimeType,
-      inline,
-      generatedUrl: url
-    })
-
-    return url
+    return inline ? `${baseUrl}?inline=true` : baseUrl
   }
 
   const getPreviewUrl = (doc: ProtocolDocument) => {
@@ -115,17 +98,17 @@ export function ProtocolDocumentsTab({
     const statusConfig = {
       [DocumentStatus.PENDING]: {
         icon: Clock,
-        label: 'Pendente',
+        label: 'Não enviado',
         className: 'bg-gray-100 text-gray-700 border-gray-200',
       },
       [DocumentStatus.UPLOADED]: {
         icon: Upload,
-        label: 'Enviado',
+        label: 'Para conferir',
         className: 'bg-blue-100 text-blue-700 border-blue-200',
       },
       [DocumentStatus.UNDER_REVIEW]: {
         icon: Eye,
-        label: 'Em Análise',
+        label: 'Em análise',
         className: 'bg-yellow-100 text-yellow-700 border-yellow-200',
       },
       [DocumentStatus.APPROVED]: {
@@ -135,12 +118,12 @@ export function ProtocolDocumentsTab({
       },
       [DocumentStatus.REJECTED]: {
         icon: XCircle,
-        label: 'Rejeitado',
+        label: 'Recusado',
         className: 'bg-red-100 text-red-700 border-red-200',
       },
       [DocumentStatus.EXPIRED]: {
         icon: AlertCircle,
-        label: 'Expirado',
+        label: 'Vencido',
         className: 'bg-orange-100 text-orange-700 border-orange-200',
       },
     }
@@ -250,18 +233,18 @@ export function ProtocolDocumentsTab({
 
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}))
-        throw new Error(payload?.error || 'Erro ao rejeitar documento')
+        throw new Error(payload?.error || 'Erro ao recusar documento')
       }
 
       toast({
-        title: 'Documento rejeitado',
-        description: 'O documento foi rejeitado',
+        title: 'Documento recusado',
+        description: 'A pessoa foi avisada para enviar outro.',
       })
       setRejectionReason('')
       onRefresh()
     } catch (error) {
       toast({
-        title: 'Erro ao rejeitar documento',
+        title: 'Erro ao recusar documento',
         description:
           error instanceof Error ? error.message : 'Erro desconhecido',
         variant: 'destructive',
@@ -288,52 +271,42 @@ export function ProtocolDocumentsTab({
         <div className="flex flex-wrap items-center gap-2">
           {missingCount > 0 && (
             <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-700">
-              {missingCount} não enviado(s)
+              {missingCount} {missingCount === 1 ? 'não enviado' : 'não enviados'}
             </Badge>
           )}
           {awaitingReviewCount > 0 && (
             <Badge variant="outline" className="border-blue-300 bg-blue-50 text-blue-700">
-              {awaitingReviewCount} aguardando análise
+              {awaitingReviewCount} para conferir
             </Badge>
           )}
           {rejectedCount > 0 && (
             <Badge variant="outline" className="border-red-300 bg-red-50 text-red-700">
-              {rejectedCount} rejeitado(s)
+              {rejectedCount} {rejectedCount === 1 ? 'recusado' : 'recusados'}
             </Badge>
           )}
         </div>
       </div>
 
-      {/* Documentos Obrigatórios */}
+      {/* Documentos obrigatórios */}
       {requiredDocs.length > 0 && (
         <div>
           <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 text-red-500" />
-            Documentos Obrigatórios
+            Documentos obrigatórios
           </h4>
           <div className="space-y-3">
             {requiredDocs.map((doc) => (
               <Card key={doc.id}>
                 <CardContent className="p-4">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2">
-                        <FileText className="h-4 w-4 text-muted-foreground" />
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                         <h5 className="font-medium">{doc.documentType}</h5>
                         {getStatusBadge(doc.status)}
-                        <Badge variant="destructive" className="text-xs">
-                          Obrigatório
-                        </Badge>
                       </div>
 
                       {/* Informacoes do documento */}
                       <div className="text-sm text-muted-foreground space-y-1">
-                        {doc.fileName && (
-                          <p>
-                            <strong>Arquivo:</strong> {doc.fileName} (
-                            {doc.fileSize ? `${(doc.fileSize / 1024).toFixed(2)} KB` : ''})
-                          </p>
-                        )}
                         {doc.uploadedAt && (
                           <p>
                             <strong>Enviado em:</strong>{' '}
@@ -344,7 +317,7 @@ export function ProtocolDocumentsTab({
                         )}
                         {doc.validatedAt && (
                           <p>
-                            <strong>Validado em:</strong>{' '}
+                            <strong>Conferido em:</strong>{' '}
                             {format(new Date(doc.validatedAt), "dd/MM/yyyy 'às' HH:mm", {
                               locale: ptBR,
                             })}
@@ -352,14 +325,14 @@ export function ProtocolDocumentsTab({
                         )}
                         {doc.rejectionReason && (
                           <p className="text-red-600">
-                            <strong>Motivo da rejeição:</strong> {doc.rejectionReason}
+                            <strong>Motivo da recusa:</strong> {doc.rejectionReason}
                           </p>
                         )}
                       </div>
                     </div>
 
                     {/* Acoes */}
-                    <div className="flex flex-col gap-2 ml-4">
+                    <div className="flex flex-col gap-2 sm:ml-4 sm:max-w-[50%]">
                       {doc.fileUrl && (
                         <div className="flex gap-2">
                           <Button
@@ -418,25 +391,25 @@ export function ProtocolDocumentsTab({
                           </Button>
                           <Dialog>
                             <DialogTrigger asChild>
-                              <Button size="sm" variant="destructive">
+                              <Button size="sm" variant="outline">
                                 <XCircle className="h-4 w-4 mr-2" />
-                                Rejeitar
+                                Recusar
                               </Button>
                             </DialogTrigger>
                             <DialogContent>
                               <DialogHeader>
-                                <DialogTitle>Rejeitar Documento</DialogTitle>
+                                <DialogTitle>Recusar documento</DialogTitle>
                                 <DialogDescription>
-                                  Informe o motivo da rejeição do documento
+                                  Escreva o motivo. A pessoa vai ler e enviar outro.
                                 </DialogDescription>
                               </DialogHeader>
                               <div className="space-y-4">
                                 <div>
-                                  <Label>Motivo da Rejeição</Label>
+                                  <Label>Motivo</Label>
                                   <Textarea
                                     value={rejectionReason}
                                     onChange={(e) => setRejectionReason(e.target.value)}
-                                    placeholder="Ex: Documento ilegível, data expirada..."
+                                    placeholder="Ex.: a foto está escura, o documento venceu"
                                     rows={3}
                                   />
                                 </div>
@@ -446,7 +419,7 @@ export function ProtocolDocumentsTab({
                                   variant="destructive"
                                   onClick={() => handleReject(doc.id)}
                                 >
-                                  Confirmar Rejeição
+                                  Recusar documento
                                 </Button>
                               </DialogFooter>
                             </DialogContent>
@@ -462,27 +435,21 @@ export function ProtocolDocumentsTab({
         </div>
       )}
 
-      {/* Documentos Opcionais */}
+      {/* Documentos opcionais */}
       {optionalDocs.length > 0 && (
         <div>
-          <h4 className="text-sm font-medium mb-3">Documentos Opcionais</h4>
+          <h4 className="text-sm font-medium mb-3">Documentos opcionais</h4>
           <div className="space-y-3">
             {optionalDocs.map((doc) => (
               <Card key={doc.id}>
                 <CardContent className="p-4">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2">
-                        <FileText className="h-4 w-4 text-muted-foreground" />
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                         <h5 className="font-medium">{doc.documentType}</h5>
                         {getStatusBadge(doc.status)}
                       </div>
-                      {doc.fileName && (
-                        <p className="text-sm text-muted-foreground mb-1">
-                          <strong>Arquivo:</strong> {doc.fileName} (
-                          {doc.fileSize ? `${(doc.fileSize / 1024).toFixed(2)} KB` : ''})
-                        </p>
-                      )}
                       {doc.uploadedAt && (
                         <p className="text-sm text-muted-foreground">
                           <strong>Enviado em:</strong>{' '}
@@ -494,7 +461,7 @@ export function ProtocolDocumentsTab({
                     </div>
 
                     {/* Acoes */}
-                    <div className="flex flex-col gap-2 ml-4">
+                    <div className="flex flex-col gap-2 sm:ml-4 sm:max-w-[50%]">
                       {doc.fileUrl && (
                         <div className="flex gap-2">
                           <Button
@@ -553,25 +520,25 @@ export function ProtocolDocumentsTab({
                           </Button>
                           <Dialog>
                             <DialogTrigger asChild>
-                              <Button size="sm" variant="destructive">
+                              <Button size="sm" variant="outline">
                                 <XCircle className="h-4 w-4 mr-2" />
-                                Rejeitar
+                                Recusar
                               </Button>
                             </DialogTrigger>
                             <DialogContent>
                               <DialogHeader>
-                                <DialogTitle>Rejeitar Documento</DialogTitle>
+                                <DialogTitle>Recusar documento</DialogTitle>
                                 <DialogDescription>
-                                  Informe o motivo da rejeição do documento
+                                  Escreva o motivo. A pessoa vai ler e enviar outro.
                                 </DialogDescription>
                               </DialogHeader>
                               <div className="space-y-4">
                                 <div>
-                                  <Label>Motivo da Rejeição</Label>
+                                  <Label>Motivo</Label>
                                   <Textarea
                                     value={rejectionReason}
                                     onChange={(e) => setRejectionReason(e.target.value)}
-                                    placeholder="Ex: Documento ilegível, data expirada..."
+                                    placeholder="Ex.: a foto está escura, o documento venceu"
                                     rows={3}
                                   />
                                 </div>
@@ -581,7 +548,7 @@ export function ProtocolDocumentsTab({
                                   variant="destructive"
                                   onClick={() => handleReject(doc.id)}
                                 >
-                                  Confirmar Rejeição
+                                  Recusar documento
                                 </Button>
                               </DialogFooter>
                             </DialogContent>
@@ -601,7 +568,7 @@ export function ProtocolDocumentsTab({
         <Card>
           <CardContent className="p-8 text-center text-muted-foreground">
             <FileText className="h-12 w-12 mx-auto mb-2 opacity-50" />
-            <p>Nenhum documento requerido para este protocolo</p>
+            <p>Este pedido não tem documentos</p>
           </CardContent>
         </Card>
       )}
@@ -613,9 +580,7 @@ export function ProtocolDocumentsTab({
             <DialogTitle>
               {viewingDoc?.documentType}
             </DialogTitle>
-            <DialogDescription>
-              {viewingDoc?.fileName} - {getStatusBadge(viewingDoc?.status || DocumentStatus.PENDING)}
-            </DialogDescription>
+            <div>{getStatusBadge(viewingDoc?.status || DocumentStatus.PENDING)}</div>
           </DialogHeader>
 
           <div className="space-y-4">
@@ -632,13 +597,7 @@ export function ProtocolDocumentsTab({
                       e.currentTarget.src = fallbackUrl
                       return
                     }
-                    console.error('[ProtocolDocumentsTab] Erro ao carregar imagem:', {
-                      src: e.currentTarget.src,
-                      doc: viewingDoc
-                    })
-                  }}
-                  onLoad={() => {
-                    console.log('[ProtocolDocumentsTab] Imagem carregada com sucesso:', viewingDoc?.fileName)
+                    console.error('Não foi possível abrir a imagem do documento')
                   }}
                 />
               ) : isPdfDoc(viewingDoc) ? (
@@ -650,8 +609,7 @@ export function ProtocolDocumentsTab({
               ) : (
                 <div className="text-center text-muted-foreground">
                   <FileText className="h-16 w-16 mx-auto mb-4 opacity-50" />
-                  <p>Pré-visualização não disponível para este tipo de arquivo</p>
-                  <p className="text-sm mt-2">{viewingDoc?.mimeType}</p>
+                  <p>Este arquivo não abre aqui. Use o botão Baixar.</p>
                 </div>
               )}
             </div>
@@ -659,29 +617,19 @@ export function ProtocolDocumentsTab({
             {/* Informacoes */}
             {viewingDoc && (
               <div className="grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <p className="text-muted-foreground">Tamanho</p>
-                  <p className="font-medium">
-                    {viewingDoc.fileSize ? `${(viewingDoc.fileSize / 1024).toFixed(2)} KB` : 'N/A'}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Tipo</p>
-                  <p className="font-medium">{viewingDoc.mimeType || 'N/A'}</p>
-                </div>
                 {viewingDoc.uploadedAt && (
                   <div>
                     <p className="text-muted-foreground">Enviado em</p>
                     <p className="font-medium">
-                      {format(new Date(viewingDoc.uploadedAt), "dd/MM/yyyy 'as' HH:mm", { locale: ptBR })}
+                      {format(new Date(viewingDoc.uploadedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
                     </p>
                   </div>
                 )}
                 {viewingDoc.validatedAt && (
                   <div>
-                    <p className="text-muted-foreground">Validado em</p>
+                    <p className="text-muted-foreground">Conferido em</p>
                     <p className="font-medium">
-                      {format(new Date(viewingDoc.validatedAt), "dd/MM/yyyy 'as' HH:mm", { locale: ptBR })}
+                      {format(new Date(viewingDoc.validatedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
                     </p>
                   </div>
                 )}
@@ -702,28 +650,28 @@ export function ProtocolDocumentsTab({
                   }}
                 >
                   <CheckCircle2 className="h-4 w-4 mr-2" />
-                  Aprovar Documento
+                  Aprovar
                 </Button>
                 <Dialog>
                   <DialogTrigger asChild>
-                    <Button variant="destructive">
+                    <Button variant="outline">
                       <XCircle className="h-4 w-4 mr-2" />
-                      Rejeitar
+                      Recusar
                     </Button>
                   </DialogTrigger>
                   <DialogContent>
                     <DialogHeader>
-                      <DialogTitle>Rejeitar Documento</DialogTitle>
+                      <DialogTitle>Recusar documento</DialogTitle>
                       <DialogDescription>
-                        Informe o motivo da rejeição
+                        Escreva o motivo. A pessoa vai ler e enviar outro.
                       </DialogDescription>
                     </DialogHeader>
                     <div>
-                      <Label>Motivo da Rejeição</Label>
+                      <Label>Motivo</Label>
                       <Textarea
                         value={rejectionReason}
                         onChange={(e) => setRejectionReason(e.target.value)}
-                        placeholder="Ex: Documento ilegível, data expirada..."
+                        placeholder="Ex.: a foto está escura, o documento venceu"
                         rows={3}
                       />
                     </div>
@@ -737,7 +685,7 @@ export function ProtocolDocumentsTab({
                           }
                         }}
                       >
-                        Confirmar Rejeição
+                        Recusar documento
                       </Button>
                     </DialogFooter>
                   </DialogContent>

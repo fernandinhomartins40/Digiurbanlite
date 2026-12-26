@@ -4,9 +4,9 @@ import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
+import { Sense, senseClass } from '@/lib/senses'
 import { Textarea } from '@/components/ui/textarea'
-import { AlertCircle, CheckCircle2, Clock, FileText, Plus, RotateCcw, SearchCheck, XCircle } from 'lucide-react'
+import { AlertCircle, CheckCircle2, FileText, Plus, RotateCcw } from 'lucide-react'
 import { ProtocolPending, PendingStatus } from '@/types/protocol-enhancements'
 import { useToast } from '@/hooks/use-toast'
 import { format } from 'date-fns'
@@ -61,24 +61,16 @@ export function ProtocolPendingsTab({
   const getFullApiUrl = (path: string) => `${API_URL}${path}`
 
   const getStatusBadge = (status: PendingStatus) => {
-    const config = {
-      [PendingStatus.OPEN]: { icon: AlertCircle, label: 'Aberta', className: 'bg-red-100 text-red-700' },
-      [PendingStatus.IN_PROGRESS]: { icon: Clock, label: 'Em resolução', className: 'bg-yellow-100 text-yellow-700' },
-      [PendingStatus.UNDER_REVIEW]: { icon: SearchCheck, label: 'Em análise', className: 'bg-blue-100 text-blue-700' },
-      [PendingStatus.RESOLVED]: { icon: CheckCircle2, label: 'Resolvida', className: 'bg-green-100 text-green-700' },
-      [PendingStatus.EXPIRED]: { icon: XCircle, label: 'Expirada', className: 'bg-gray-100 text-gray-700' },
-      [PendingStatus.CANCELLED]: { icon: XCircle, label: 'Cancelada', className: 'bg-gray-100 text-gray-700' },
+    const config: Record<PendingStatus, [Sense, string]> = {
+      [PendingStatus.OPEN]: ['waiting', 'Aguardando cidadão'],
+      [PendingStatus.IN_PROGRESS]: ['waiting', 'Aguardando cidadão'],
+      [PendingStatus.UNDER_REVIEW]: ['progress', 'Respondeu, falta conferir'],
+      [PendingStatus.RESOLVED]: ['done', 'Resolvida'],
+      [PendingStatus.EXPIRED]: ['off', 'Prazo encerrado'],
+      [PendingStatus.CANCELLED]: ['off', 'Cancelada'],
     }
-
-    const selected = config[status]
-    const Icon = selected.icon
-
-    return (
-      <Badge variant="outline" className={selected.className}>
-        <Icon className="mr-1 h-3 w-3" />
-        {selected.label}
-      </Badge>
-    )
+    const [sense, label] = config[status]
+    return <span className={senseClass(sense)}>{label}</span>
   }
 
   const sendAction = async (
@@ -131,7 +123,7 @@ export function ProtocolPendingsTab({
     const text = actionText.trim()
     if (!text) {
       toast({
-        title: action.kind === 'resolve' ? 'Escreva o parecer' : 'Escreva o motivo',
+        title: action.kind === 'resolve' ? 'Conte como ficou' : 'Escreva o motivo',
         description: action.kind === 'resolve'
           ? 'Conte em poucas palavras como a pendência foi resolvida.'
           : 'O cidadão vai ver esse motivo.',
@@ -159,9 +151,7 @@ export function ProtocolPendingsTab({
       className={
         mode === 'review'
           ? 'border-blue-200 bg-blue-50/40'
-          : pending.blocksProgress
-            ? 'border-red-200'
-            : ''
+          : ''
       }
     >
       <CardContent className="p-4">
@@ -170,12 +160,6 @@ export function ProtocolPendingsTab({
             <div className="flex flex-wrap items-center gap-2">
               <h5 className="font-medium">{pending.title}</h5>
               {getStatusBadge(pending.status)}
-              {pending.blocksProgress && (
-                <Badge variant="destructive" className="text-xs">Bloqueia progresso</Badge>
-              )}
-              {pending.stageId && (
-                <Badge variant="outline" className="text-xs">Etapa vinculada</Badge>
-              )}
             </div>
 
             <p className="whitespace-pre-line text-sm text-muted-foreground">{pending.description}</p>
@@ -188,13 +172,13 @@ export function ProtocolPendingsTab({
                 <span>Resposta enviada em {format(new Date(pending.submittedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}</span>
               )}
               {pending.reviewedAt && (
-                <span>Última revisão em {format(new Date(pending.reviewedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}</span>
+                <span>Conferida em {format(new Date(pending.reviewedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}</span>
               )}
             </div>
 
             {pending.resolution && (
               <div className="rounded-md border bg-white/80 p-3 text-sm">
-                <p className="font-medium text-foreground">Última resposta registrada</p>
+                <p className="font-medium text-foreground">Resposta</p>
                 <p className="mt-1 whitespace-pre-line text-muted-foreground">{pending.resolution}</p>
               </div>
             )}
@@ -246,7 +230,7 @@ export function ProtocolPendingsTab({
                   autoFocus
                   placeholder={
                     action.kind === 'resolve'
-                      ? 'Escreva o parecer...'
+                      ? 'Conte como ficou resolvido'
                       : action.kind === 'cancel'
                         ? 'Por que a pendência não é mais necessária?'
                         : 'O que o cidadão precisa corrigir ou enviar de novo?'
@@ -266,7 +250,7 @@ export function ProtocolPendingsTab({
             ) : (
               <div className="flex flex-wrap gap-2 xl:justify-end">
                 {(mode === 'open' || mode === 'review') && (
-                  <Button size="sm" variant="outline" onClick={() => openAction(pending.id, 'resolve')}>
+                  <Button size="sm" variant={mode === 'review' ? 'default' : 'outline'} onClick={() => openAction(pending.id, 'resolve')}>
                     {mode === 'review' ? 'Aprovar resposta' : 'Resolver'}
                   </Button>
                 )}
@@ -295,11 +279,11 @@ export function ProtocolPendingsTab({
         <div>
           <h3 className="flex items-center gap-2 text-lg font-semibold">
             <AlertCircle className="h-5 w-5" />
-            Pendências ({openPendings.length + underReviewPendings.length} ativas)
+            Pendências ({openPendings.length + underReviewPendings.length})
           </h3>
           {creationContext?.stageName && (
             <p className="text-sm text-muted-foreground">
-              Nova pendência será criada para a etapa: <span className="font-medium text-foreground">{creationContext.stageName}</span>
+              Uma pendência nova fica na etapa <span className="font-medium text-foreground">{creationContext.stageName}</span>
             </p>
           )}
         </div>
@@ -314,14 +298,14 @@ export function ProtocolPendingsTab({
 
       {openPendings.length > 0 && (
         <div className="space-y-3">
-          <h4 className="text-sm font-medium">Abertas e em resolução</h4>
+          <h4 className="text-sm font-medium">Aguardando o cidadão</h4>
           {openPendings.map((pending) => renderPendingCard(pending, 'open'))}
         </div>
       )}
 
       {underReviewPendings.length > 0 && (
         <div className="space-y-3">
-          <h4 className="text-sm font-medium">Aguardando análise da equipe</h4>
+          <h4 className="text-sm font-medium">Para você conferir</h4>
           {underReviewPendings.map((pending) => renderPendingCard(pending, 'review'))}
         </div>
       )}

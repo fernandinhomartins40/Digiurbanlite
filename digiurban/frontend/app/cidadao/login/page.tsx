@@ -59,7 +59,7 @@ function CitizenLoginForm() {
   // ----------------------------------------------------------------------------
   // O visual desta página segue a IDENTIDADE VISUAL do município (cores + logo)
   // resolvidas pelo host via TenantProvider. As cores são configuráveis no painel
-  // super-admin e refletem aqui em runtime — nada é hardcoded ao DigiUrban.
+  // super-admin e refletem aqui em runtime — nada é hardcoded ao Digiurban.
   // - Host identifica um município (ex.: cidade.digiurban.com.br) → sem seletor.
   // - Domínio raiz (slug 'default') → cidadão escolhe o município num seletor.
   // ============================================================================
@@ -654,7 +654,7 @@ function CitizenLoginForm() {
                   <div className="text-sm text-gray-700">
                     <p className="font-medium mb-1 text-gray-900">Selecione seu município</p>
                     <p>
-                      Caso seu município ainda não utilize o DigiUrban, ele será cadastrado automaticamente após seu registro.
+                      Caso seu município ainda não utilize o Digiurban, ele será cadastrado automaticamente após seu registro.
                     </p>
                   </div>
                 </div>

@@ -10,7 +10,7 @@
 
 import { useEffect, useRef } from 'react'
 import { PooledGoogleMap, usePooledMap as useMap } from './google-map-pool'
-import { MapContainer, Marker, TileLayer } from 'react-leaflet'
+import { MapContainer, Marker, TileLayer, ZoomControl } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useMapsConfig } from '@/hooks/useMapsConfig'
@@ -104,7 +104,8 @@ function pinIcon(confirmed = false) {
 
 function OsmPin({ point, confirmed, onConfirm }: Omit<Props, 'height'>) {
   return (
-    <MapContainer center={[point.latitude, point.longitude]} zoom={18} className="h-full w-full" scrollWheelZoom>
+    <MapContainer center={[point.latitude, point.longitude]} zoom={18} className="h-full w-full" scrollWheelZoom zoomControl={false}>
+      <ZoomControl position="bottomleft" />
       <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
       <Marker
         position={[point.latitude, point.longitude]}

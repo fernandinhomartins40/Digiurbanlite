@@ -81,6 +81,7 @@ export default function BalcaoPage() {
   const [services, setServices] = useState<CounterService[]>([])
   const [appNameByAction, setAppNameByAction] = useState<Record<string, string>>({})
   const [serviceQuery, setServiceQuery] = useState('')
+  const [allServices, setAllServices] = useState(false)
 
   const [need, setNeed] = useState('')
   const needStartedAt = useRef(0)
@@ -360,7 +361,7 @@ export default function BalcaoPage() {
               />
             </div>
             <div className="grid gap-2">
-              {visibleServices.map((s) => (
+              {(serviceQuery.trim() || allServices ? visibleServices : visibleServices.slice(0, 10)).map((s) => (
                 <button
                   key={s.id}
                   type="button"
@@ -380,6 +381,9 @@ export default function BalcaoPage() {
                   )}
                 </button>
               ))}
+              {!serviceQuery.trim() && !allServices && visibleServices.length > 10 && (
+                <Button type="button" variant="ghost" onClick={() => setAllServices(true)}>Ver mais serviços</Button>
+              )}
               {visibleServices.length === 0 && (
                 <p className="text-sm text-muted-foreground">Nenhum serviço encontrado.</p>
               )}

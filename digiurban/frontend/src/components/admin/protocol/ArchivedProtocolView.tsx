@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   Dialog,
@@ -18,19 +18,16 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import {
-  Archive,
   Clock,
   FileText,
   FilePlus,
   MessageSquare,
-  Users,
   RotateCcw,
   Download,
-  XCircle,
   Calendar,
-  TrendingUp,
   Eye
 } from 'lucide-react'
+import { ProtocolSummaryTab } from './ProtocolSummaryTab'
 import { ProtocolTimeline } from './ProtocolTimeline'
 import { DocumentViewerModal } from './DocumentViewerModal'
 import { format } from 'date-fns'
@@ -45,7 +42,7 @@ interface ArchivedProtocolViewProps {
     status: string
     createdAt: Date | string
     updatedAt: Date | string
-    completedAt?: Date | string
+    concludedAt?: Date | string
     cancelledAt?: Date | string
     citizen?: {
       id: string
@@ -83,7 +80,7 @@ export function ArchivedProtocolView({
 }: ArchivedProtocolViewProps) {
   const { apiRequest } = useAdminAuth()
   const { toast } = useToast()
-  const [activeTab, setActiveTab] = useState<'timeline' | 'documentos' | 'documentos-gerados' | 'comunicacao' | 'envolvidos'>('timeline')
+  const [activeTab, setActiveTab] = useState<'resumo' | 'documentos' | 'documentos-gerados' | 'comunicacao' | 'timeline'>('resumo')
   const [isReopening, setIsReopening] = useState(false)
   const [showReopenModal, setShowReopenModal] = useState(false)
   const [reopenMode, setReopenMode] = useState<'restart' | 'append'>('append')
@@ -115,79 +112,10 @@ export function ArchivedProtocolView({
   })
 
   const isCancelled = protocol.status === 'CANCELADO'
-  const isCompleted = protocol.status === 'CONCLUIDO'
 
-  // Estatísticas
-  const totalDays = protocol.completedAt || protocol.cancelledAt
-    ? Math.ceil(
-        (new Date(protocol.completedAt || protocol.cancelledAt!).getTime() -
-          new Date(protocol.createdAt).getTime()) /
-          (1000 * 60 * 60 * 24)
-      )
-    : 0
-
-  const completedStages = stages.filter(s => s.status === 'COMPLETED').length
-  const approvedDocs = documents.filter(d => d.status === 'APPROVED').length
-  const rejectedDocs = documents.filter(d => d.status === 'REJECTED').length
-  const generatedDocsCount = generatedDocuments.length
-  const totalInteractions = interactions.length
-  const citizenMessages = interactions.filter(i => i.isFromCitizen).length
-
-  // Documentos recebidos (todos os documentos são recebidos, não há mais flag isGenerated)
+  const closedAt = protocol.concludedAt || protocol.cancelledAt || protocol.updatedAt
+  const totalDays = Math.ceil((new Date(closedAt).getTime() - new Date(protocol.createdAt).getTime()) / 86400000)
   const receivedDocuments = documents
-
-  // Pessoas envolvidas (servidores únicos + cidadão principal + vínculos)
-  const involvedPeople = (() => {
-    const people = new Map<string, any>()
-
-    // Cidadão principal
-    if (protocol.citizen) {
-      people.set(protocol.citizen.id, {
-        id: protocol.citizen.id,
-        name: protocol.citizen.name,
-        role: 'Cidadão Principal',
-        email: protocol.citizen.email
-      })
-    }
-
-    // Cidadãos vinculados
-    citizenLinks.forEach(link => {
-      if (link.linkedCitizen) {
-        people.set(link.linkedCitizen.id, {
-          id: link.linkedCitizen.id,
-          name: link.linkedCitizen.name,
-          role: link.relationshipType,
-          email: link.linkedCitizen.email
-        })
-      }
-    })
-
-    // Servidores que atuaram nas etapas
-    stages.forEach(stage => {
-      if (stage.assignedTo) {
-        people.set(stage.assignedTo.id, {
-          id: stage.assignedTo.id,
-          name: stage.assignedTo.name,
-          role: 'Servidor',
-          stages: [...(people.get(stage.assignedTo.id)?.stages || []), stage.stageName]
-        })
-      }
-    })
-
-    // Servidores que revisaram documentos
-    documents.forEach(doc => {
-      if (doc.reviewedBy) {
-        people.set(doc.reviewedBy.id, {
-          id: doc.reviewedBy.id,
-          name: doc.reviewedBy.name,
-          role: 'Servidor',
-          actions: [...(people.get(doc.reviewedBy.id)?.actions || []), `Revisou documento: ${doc.documentType}`]
-        })
-      }
-    })
-
-    return Array.from(people.values())
-  })()
 
   const handleReopen = async (
     mode: 'restart' | 'append',
@@ -211,8 +139,8 @@ export function ArchivedProtocolView({
 
       if (result.success) {
         toast({
-          title: 'Protocolo reaberto',
-          description: 'O protocolo foi reaberto com sucesso'
+          title: 'Pedido reaberto',
+          description: 'O pedido voltou para a equipe.'
         })
         setShowReopenModal(false)
         setShowReopenPendingModal(false)
@@ -304,7 +232,7 @@ export function ArchivedProtocolView({
       const url = window.URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `protocolo_${protocol.protocolNumber || protocol.id}_relatorio.pdf`
+      link.download = `pedido-${(protocol as any).number || protocol.protocolNumber || protocol.id}.pdf`
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
@@ -361,54 +289,25 @@ export function ArchivedProtocolView({
 
   return (
     <div className="space-y-6">
-      {/* Header Arquivado */}
-      <Card className={`border-2 ${isCancelled ? 'border-red-300 bg-red-50' : 'border-gray-300 bg-gray-50'}`}>
-        <CardContent className="p-6">
-          <div className="flex items-start gap-4">
-            <div className={`flex items-center justify-center w-12 h-12 rounded-full ${
-              isCancelled ? 'bg-red-100' : 'bg-gray-100'
-            }`}>
-              {isCancelled ? (
-                <XCircle className="h-6 w-6 text-red-600" />
-              ) : (
-                <Archive className="h-6 w-6 text-gray-600" />
-              )}
-            </div>
-            <div className="flex-1">
-              <div className="flex items-center gap-2 mb-1">
-                <h2 className={`text-xl font-semibold ${
-                  isCancelled ? 'text-red-900' : 'text-gray-900'
-                }`}>
-                  Protocolo {isCancelled ? 'Cancelado' : 'Concluído'}
-                </h2>
-                <Badge variant={isCancelled ? 'destructive' : 'outline'} className="text-xs">
-                  Arquivado
-                </Badge>
-              </div>
-              <p className={`text-sm ${isCancelled ? 'text-red-700' : 'text-gray-700'}`}>
-                Este protocolo foi {isCancelled ? 'cancelado' : 'concluído'} em{' '}
-                {format(
-                  new Date(protocol.completedAt || protocol.cancelledAt || protocol.updatedAt),
-                  "dd/MM/yyyy 'às' HH:mm",
-                  { locale: ptBR }
-                )}
-              </p>
-            </div>
+      <Card>
+        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-base font-semibold text-gray-900">
+              Pedido {isCancelled ? 'cancelado' : 'concluído'} em {format(new Date(closedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
+            </p>
+            <p className="text-sm text-gray-600">
+              {totalDays <= 1 ? 'Levou até um dia, contando do envio.' : `Levou ${totalDays} dias, contando do envio.`}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={handleDownloadReport}>
+              <Download className="mr-2 h-4 w-4" />
+              Baixar relatório
+            </Button>
             {onReopen && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowReopenModal(true)}
-                disabled={isReopening}
-              >
-                {isReopening ? (
-                  <>Reabrindo...</>
-                ) : (
-                  <>
-                    <RotateCcw className="h-4 w-4 mr-2" />
-                    Reabrir
-                  </>
-                )}
+              <Button variant="outline" size="sm" onClick={() => setShowReopenModal(true)} disabled={isReopening}>
+                <RotateCcw className="mr-2 h-4 w-4" />
+                {isReopening ? 'Reabrindo...' : 'Reabrir'}
               </Button>
             )}
           </div>
@@ -418,9 +317,9 @@ export function ArchivedProtocolView({
       <Dialog open={showReopenModal} onOpenChange={setShowReopenModal}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Reabrir protocolo</DialogTitle>
+            <DialogTitle>Reabrir o pedido</DialogTitle>
             <DialogDescription>
-              Escolha como deseja reabrir o fluxo deste protocolo.
+              O que você precisa fazer com este pedido?
             </DialogDescription>
           </DialogHeader>
 
@@ -432,9 +331,9 @@ export function ArchivedProtocolView({
                 reopenMode === 'append' ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'
               }`}
             >
-              <p className="text-sm font-medium text-gray-900">Reabertura como pendência</p>
+              <p className="text-sm font-medium text-gray-900">Pedir algo que faltou</p>
               <p className="text-xs text-gray-600 mt-1">
-                Cria uma etapa de pendência para solicitar informações ou documentos, mantendo o histórico.
+                A pessoa recebe o pedido de mais informações ou documentos. O que já foi feito continua valendo.
               </p>
             </button>
 
@@ -445,9 +344,9 @@ export function ArchivedProtocolView({
                 reopenMode === 'restart' ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'
               }`}
             >
-              <p className="text-sm font-medium text-gray-900">Reiniciar workflow completo</p>
+              <p className="text-sm font-medium text-gray-900">Começar de novo</p>
               <p className="text-xs text-gray-600 mt-1">
-                Duplica todas as etapas do serviço, preservando as anteriores como histórico.
+                O pedido volta para a primeira etapa. O que já foi feito fica guardado no histórico.
               </p>
             </button>
           </div>
@@ -467,7 +366,7 @@ export function ArchivedProtocolView({
               }}
               disabled={isReopening}
             >
-              {isReopening ? 'Reabrindo...' : 'Confirmar Reabertura'}
+              {isReopening ? 'Reabrindo...' : 'Continuar'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -481,15 +380,15 @@ export function ArchivedProtocolView({
       }}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-6">
           <DialogHeader>
-            <DialogTitle>Definir pendências da reabertura</DialogTitle>
+            <DialogTitle>O que a pessoa precisa enviar?</DialogTitle>
             <DialogDescription>
-              Selecione documentos, dados ou descreva outras pendências para o protocolo reaberto.
+              Marque o que faltou. A pessoa recebe um aviso.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-6">
             <div>
-              <h4 className="text-sm font-semibold text-gray-900 mb-2">Pendências de documentos</h4>
+              <h4 className="text-sm font-semibold text-gray-900 mb-2">Documentos</h4>
               <div className="grid gap-2 sm:grid-cols-2">
                 {Array.from(new Set(documents.map(doc => doc.documentType))).map((docType) => (
                   <label key={docType} className="flex items-center gap-2 text-sm">
@@ -506,7 +405,7 @@ export function ArchivedProtocolView({
                 {customDocumentTypes.map((value, index) => (
                   <div key={`custom-doc-${index}`} className="grid gap-2 sm:grid-cols-[1fr_200px]">
                     <Input
-                      placeholder="Novo documento"
+                      placeholder="Outro documento"
                       value={value.label}
                       onChange={(event: ChangeEvent<HTMLInputElement>) => {
                         const next = [...customDocumentTypes]
@@ -537,15 +436,15 @@ export function ArchivedProtocolView({
                   size="sm"
                   onClick={() => setCustomDocumentTypes([...customDocumentTypes, { label: '', kind: 'OUTRO' }])}
                 >
-                  Adicionar tipo de documento
+                  Mais um documento
                 </Button>
               </div>
             </div>
 
             <div>
-              <h4 className="text-sm font-semibold text-gray-900 mb-2">Pendências de dados</h4>
+              <h4 className="text-sm font-semibold text-gray-900 mb-2">Informações</h4>
               {isLoadingDataFields ? (
-                <p className="text-sm text-gray-500">Carregando campos...</p>
+                <p className="text-sm text-gray-500">Carregando...</p>
               ) : (
                 <div className="grid gap-2 sm:grid-cols-2">
                   {dataFields.map((field) => (
@@ -564,7 +463,7 @@ export function ArchivedProtocolView({
                 {customDataFields.map((value, index) => (
                   <div key={`custom-data-${index}`} className="grid gap-2 sm:grid-cols-[1fr_200px]">
                     <Input
-                      placeholder="Novo dado a solicitar"
+                      placeholder="Outra informação"
                       value={value.label}
                       onChange={(event: ChangeEvent<HTMLInputElement>) => {
                         const next = [...customDataFields]
@@ -598,21 +497,21 @@ export function ArchivedProtocolView({
                   size="sm"
                   onClick={() => setCustomDataFields([...customDataFields, { label: '', fieldType: 'text' }])}
                 >
-                  Adicionar dado
+                  Mais uma informação
                 </Button>
               </div>
             </div>
 
             <div>
-              <h4 className="text-sm font-semibold text-gray-900 mb-2">Outras pendências</h4>
+              <h4 className="text-sm font-semibold text-gray-900 mb-2">Outro assunto</h4>
               <div className="space-y-2">
                 <Input
-                  placeholder="Título da pendência (opcional)"
+                  placeholder="Título (opcional)"
                   value={otherPendingTitle}
                   onChange={(event: ChangeEvent<HTMLInputElement>) => setOtherPendingTitle(event.target.value)}
                 />
                 <Textarea
-                  placeholder="Descreva a pendência"
+                  placeholder="Explique o que a pessoa precisa fazer"
                   value={otherPendingDescription}
                   onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setOtherPendingDescription(event.target.value)}
                   rows={3}
@@ -636,8 +535,8 @@ export function ArchivedProtocolView({
               onClick={() => {
                 if (!canSubmitPending) {
                   toast({
-                    title: 'Selecione ao menos uma pendência',
-                    description: 'Escolha documentos, dados ou descreva uma pendência.',
+                    title: 'Marque ao menos um item',
+                    description: 'Escolha um documento, uma informação ou explique o que falta.',
                     variant: 'destructive'
                   })
                   return
@@ -659,84 +558,44 @@ export function ArchivedProtocolView({
               }}
               disabled={isReopening}
             >
-              {isReopening ? 'Reabrindo...' : 'Criar pendências e reabrir'}
+              {isReopening ? 'Reabrindo...' : 'Reabrir e avisar a pessoa'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Estatísticas */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base flex items-center gap-2">
-              <TrendingUp className="h-4 w-4" />
-              Estatísticas do Protocolo
-            </CardTitle>
-            <Button variant="outline" size="sm" onClick={handleDownloadReport}>
-              <Download className="h-4 w-4 mr-2" />
-              Relatório Completo
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-            <div className="text-center p-3 bg-blue-50 rounded-lg">
-              <p className="text-2xl font-bold text-blue-700">{totalDays}</p>
-              <p className="text-xs text-gray-600 mt-1">Dias Totais</p>
-            </div>
-            <div className="text-center p-3 bg-green-50 rounded-lg">
-              <p className="text-2xl font-bold text-green-700">{completedStages}</p>
-              <p className="text-xs text-gray-600 mt-1">Etapas</p>
-            </div>
-            <div className="text-center p-3 bg-emerald-50 rounded-lg">
-              <p className="text-2xl font-bold text-emerald-700">{approvedDocs}</p>
-              <p className="text-xs text-gray-600 mt-1">Docs Aprovados</p>
-            </div>
-            <div className="text-center p-3 bg-purple-50 rounded-lg">
-              <p className="text-2xl font-bold text-purple-700">{generatedDocsCount}</p>
-              <p className="text-xs text-gray-600 mt-1">Docs Gerados</p>
-            </div>
-            <div className="text-center p-3 bg-indigo-50 rounded-lg">
-              <p className="text-2xl font-bold text-indigo-700">{totalInteractions}</p>
-              <p className="text-xs text-gray-600 mt-1">Interações</p>
-            </div>
-            <div className="text-center p-3 bg-amber-50 rounded-lg">
-              <p className="text-2xl font-bold text-amber-700">{involvedPeople.length}</p>
-              <p className="text-xs text-gray-600 mt-1">Envolvidos</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="w-full">
+        <div role="tablist" aria-label="Assuntos do pedido" className="lg-glass lg-bar mb-4 flex w-full gap-1 overflow-x-auto rounded-full p-1">
+          {([
+            ['resumo', 'Pedido', 0],
+            ['documentos', 'Documentos do cidadão', documents.length],
+            ['documentos-gerados', 'Documentos da prefeitura', generatedDocuments.length],
+            ['comunicacao', 'Conversa', interactions.length],
+            ['timeline', 'Histórico', 0],
+          ] as const).map(([id, label, count]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === id}
+              onClick={() => setActiveTab(id)}
+              className={`lg-tab ${activeTab === id ? 'lg-tab-on' : ''} flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-medium`}
+            >
+              {label}
+              {count > 0 && <span className="sense sense-off">{count}</span>}
+            </button>
+          ))}
+        </div>
 
-      {/* Tabs de Visualização Histórica */}
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="w-full">
-        <TabsList className="grid w-full grid-cols-5 bg-white shadow-sm mb-4">
-          <TabsTrigger value="timeline" className="flex items-center gap-2">
-            <Clock className="h-4 w-4" />
-            <span className="hidden sm:inline">Histórico</span>
-          </TabsTrigger>
-          <TabsTrigger value="documentos" className="flex items-center gap-2">
-            <FileText className="h-4 w-4" />
-            <span className="hidden sm:inline">Docs Recebidos</span>
-            <Badge variant="outline" className="ml-auto text-xs">{receivedDocuments.length}</Badge>
-          </TabsTrigger>
-          <TabsTrigger value="documentos-gerados" className="flex items-center gap-2">
-            <FilePlus className="h-4 w-4" />
-            <span className="hidden sm:inline">Docs Gerados</span>
-            <Badge variant="outline" className="ml-auto text-xs">{generatedDocuments.length}</Badge>
-          </TabsTrigger>
-          <TabsTrigger value="comunicacao" className="flex items-center gap-2">
-            <MessageSquare className="h-4 w-4" />
-            <span className="hidden sm:inline">Comunicação</span>
-            <Badge variant="outline" className="ml-auto text-xs">{totalInteractions}</Badge>
-          </TabsTrigger>
-          <TabsTrigger value="envolvidos" className="flex items-center gap-2">
-            <Users className="h-4 w-4" />
-            <span className="hidden sm:inline">Envolvidos</span>
-            <Badge variant="outline" className="ml-auto text-xs">{involvedPeople.length}</Badge>
-          </TabsTrigger>
-        </TabsList>
+        <TabsContent value="resumo" className="mt-0">
+          <ProtocolSummaryTab
+            protocol={protocol as any}
+            stages={stages}
+            pendings={pendings}
+            citizenLinks={citizenLinks}
+            onRefresh={() => onReopen?.()}
+          />
+        </TabsContent>
 
         {/* Tab: Timeline */}
         <TabsContent value="timeline">
@@ -757,7 +616,7 @@ export function ArchivedProtocolView({
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 <FileText className="h-4 w-4" />
-                Documentos Recebidos do Cidadão
+                Documentos do cidadão
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -795,7 +654,7 @@ export function ArchivedProtocolView({
                                   : 'bg-gray-100 text-gray-700'
                               }`}
                             >
-                              {doc.status === 'APPROVED' ? 'Aprovado' : doc.status === 'REJECTED' ? 'Rejeitado' : doc.status}
+                              {doc.status === 'APPROVED' ? 'Aprovado' : doc.status === 'REJECTED' ? 'Recusado' : 'Não conferido'}
                             </Badge>
                           </div>
                           {doc.uploadedAt && (
@@ -807,7 +666,7 @@ export function ArchivedProtocolView({
                           {doc.rejectionReason && (
                             <Alert variant="destructive" className="mt-2">
                               <AlertDescription className="text-xs">
-                                Motivo da rejeição: {doc.rejectionReason}
+                                Motivo da recusa: {doc.rejectionReason}
                               </AlertDescription>
                             </Alert>
                           )}
@@ -837,7 +696,7 @@ export function ArchivedProtocolView({
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 <FilePlus className="h-4 w-4" />
-                Documentos Gerados pelo Sistema
+                Documentos da prefeitura
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -911,13 +770,13 @@ export function ArchivedProtocolView({
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 <MessageSquare className="h-4 w-4" />
-                Histórico de Comunicação
+                Conversa
               </CardTitle>
             </CardHeader>
             <CardContent>
               {interactions.length === 0 ? (
                 <p className="text-sm text-gray-600 text-center py-8">
-                  Nenhuma comunicação registrada
+                  Nenhuma mensagem
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -958,59 +817,6 @@ export function ArchivedProtocolView({
                     ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Tab: Pessoas Envolvidas */}
-        <TabsContent value="envolvidos" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
-                <Users className="h-4 w-4" />
-                Pessoas Envolvidas no Protocolo
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {involvedPeople.map(person => (
-                  <div
-                    key={person.id}
-                    className="p-4 rounded-lg border bg-gray-50 border-gray-200"
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="flex items-center justify-center w-10 h-10 bg-white rounded-full border-2 border-gray-300 shrink-0">
-                        <Users className="h-5 w-5 text-gray-600" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-900 mb-1">
-                          {person.name}
-                        </p>
-                        <Badge variant="outline" className="text-xs mb-2">
-                          {person.role}
-                        </Badge>
-                        {person.email && (
-                          <p className="text-xs text-gray-600 mb-1">
-                            E-mail: {person.email}
-                          </p>
-                        )}
-                        {person.stages && person.stages.length > 0 && (
-                          <div className="mt-2">
-                            <p className="text-xs text-gray-600 mb-1">Etapas atendidas:</p>
-                            <div className="flex flex-wrap gap-1">
-                              {person.stages.map((stage: string, i: number) => (
-                                <Badge key={i} variant="outline" className="text-xs bg-blue-50 text-blue-700">
-                                  {stage}
-                                </Badge>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
             </CardContent>
           </Card>
         </TabsContent>

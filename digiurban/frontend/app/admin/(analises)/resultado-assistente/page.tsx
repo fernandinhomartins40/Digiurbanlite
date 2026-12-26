@@ -144,7 +144,7 @@ export default function AssistResultPage() {
             <Input id="result-search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(PAGE) }} placeholder="Nome do serviço ou da secretaria" />
           </div>
         )}
-        <Button className="sm:ml-auto" onClick={download} disabled={saving || loading || Boolean(error) || !report}>
+        <Button variant="outline" className="sm:ml-auto" onClick={download} disabled={saving || loading || Boolean(error) || !report}>
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
           Baixar planilha
         </Button>

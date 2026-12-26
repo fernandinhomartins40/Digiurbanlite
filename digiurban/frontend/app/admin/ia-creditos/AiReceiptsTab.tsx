@@ -25,6 +25,8 @@ interface Receipt {
   fields: Array<{ key: string; rule: string }> | null
   maskedCounts: Record<string, number> | null
   blocked: string[] | null
+  /** Por que foi barrado, em frase simples (recibo antigo não tem) */
+  blockedReasonLabel?: string | null
   outcome: Outcome
   protocolId: string | null
   createdAt: string
@@ -72,7 +74,14 @@ const WORDS: Record<string, string> = {
 }
 
 /** "citizen_nomeMae" → "Nome mãe"; código gerado ("campo_17123") não diz nada a ninguém */
+/** Dados que o sistema junta ao pedido, sem nome de pergunta */
+const SYSTEM_FIELD: Record<string, string> = {
+  citizenid: 'Número interno da pessoa', geosource: 'Origem do ponto no mapa', name: 'Nome', phone: 'Telefone', latitude: 'Ponto no mapa', longitude: 'Ponto no mapa',
+}
+
 function fieldName(key: string): string {
+  const known = SYSTEM_FIELD[key.replace(/^citizen_/, '').replace(/[\s_.-]/g, '').toLowerCase()]
+  if (known) return known
   if (/^(?:campo|field)[_-]?\d+/i.test(key)) return 'Campo do formulário'
   const words = key.replace(/^citizen_/, '').replace(/([a-zà-ú])([A-Z])/g, '$1 $2').split(/[\s_.-]+/).filter(Boolean)
   const text = words.map((word) => WORDS[word.toLowerCase()] ?? word.toLowerCase()).join(' ')
@@ -236,7 +245,7 @@ function ReceiptItem({ receipt, departments }: { receipt: Receipt; departments: 
         <span className={senseClass(outcome.sense)}>{outcome.label}</span>
       </div>
       <dl className="mt-3 space-y-1.5 break-words">
-        {nothingSent && <div>Nada saiu para a IA.</div>}
+        {nothingSent && <div>Nada saiu para a IA. {receipt.blockedReasonLabel}</div>}
         {!nothingSent && groups.map((group) => (
           <div key={group.label}><dt className="inline font-medium">{group.label}: </dt><dd className="inline text-gray-600">{names(group.keys)}</dd></div>
         ))}

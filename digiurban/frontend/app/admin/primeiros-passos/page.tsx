@@ -25,7 +25,7 @@ export default function PrimeirosPassosPage() {
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <div>
         <h1 className="text-2xl font-semibold">Primeiros passos</h1>
-        <p className="text-muted-foreground">O que falta para a prefeitura começar a atender pelo DigiUrban.</p>
+        <p className="text-muted-foreground">O que falta para a prefeitura começar a atender pelo Digiurban.</p>
       </div>
 
       <Card>

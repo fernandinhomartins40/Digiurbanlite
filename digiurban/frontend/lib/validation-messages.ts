@@ -130,12 +130,12 @@ export function getFieldHint(field: {
 export function getTextareaRows(maxLength?: number): number {
   if (!maxLength) return 3;
 
-  if (maxLength <= 100) return 3;
-  if (maxLength <= 300) return 5;
-  if (maxLength <= 500) return 7;
-  if (maxLength <= 1000) return 10;
+  if (maxLength <= 100) return 2;
+  if (maxLength <= 300) return 3;
+  if (maxLength <= 500) return 4;
+  if (maxLength <= 1000) return 5;
 
-  return 12;
+  return 6;
 }
 
 /**
@@ -145,6 +145,6 @@ export function shouldUseTextarea(type: string, maxLength?: number): boolean {
   if (type === 'textarea') return true;
   if (type !== 'text' && type !== 'string') return false;
 
-  // Se maxLength >= 100, usar textarea
-  return maxLength !== undefined && maxLength >= 100;
+  // até 200 (nome, razão social, escola) cabe numa linha; acima disso, caixa maior
+  return maxLength !== undefined && maxLength > 200;
 }

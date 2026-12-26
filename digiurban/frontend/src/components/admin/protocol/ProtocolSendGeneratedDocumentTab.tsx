@@ -113,8 +113,8 @@ export function ProtocolSendGeneratedDocumentTab({
 
     if (!citizenEmail) {
       toast({
-        title: 'Email não cadastrado',
-        description: 'O cidadão não possui email cadastrado',
+        title: 'Cidadão sem e-mail',
+        description: 'O cidadão não tem e-mail no cadastro',
         variant: 'destructive'
       })
       return
@@ -186,17 +186,17 @@ export function ProtocolSendGeneratedDocumentTab({
       <CardHeader>
         <CardTitle className="text-base flex items-center gap-2">
           <Send className="h-4 w-4" />
-          Enviar Documentos Gerados
+          Entregar ao cidadão
         </CardTitle>
         <p className="text-sm text-muted-foreground mt-1">
-          Selecione os documentos para enviar por email e adicionar aos documentos do cidadão
+          Os documentos vão por e-mail e ficam em "Meus documentos", no portal.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Seleção de Documentos */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <Label>Documentos Disponíveis ({eligibleDocuments.length})</Label>
+            <Label>Documentos assinados</Label>
             {eligibleDocuments.length > 0 && (
               <Button
                 variant="outline"
@@ -211,9 +211,9 @@ export function ProtocolSendGeneratedDocumentTab({
           {eligibleDocuments.length === 0 ? (
             <div className="p-8 text-center border-2 border-dashed rounded-lg">
               <FileText className="h-12 w-12 mx-auto mb-2 text-muted-foreground opacity-50" />
-              <p className="text-muted-foreground">Nenhum documento assinado disponível para envio</p>
+              <p className="text-muted-foreground">Nenhum documento assinado ainda</p>
               <p className="text-sm text-muted-foreground mt-1">
-                Gere, assine e publique os documentos antes de enviá-los ao cidadão
+                Primeiro gere e assine o documento em "Gerar e assinar".
               </p>
             </div>
           ) : (
@@ -286,11 +286,11 @@ export function ProtocolSendGeneratedDocumentTab({
 
         {/* Mensagem Opcional */}
         <div className="space-y-2">
-          <Label>Mensagem Personalizada (opcional)</Label>
+          <Label>Mensagem (opcional)</Label>
           <RichTextEditor
             value={message}
             onChange={setMessage}
-            placeholder="Escreva uma mensagem para o cidadão (será incluída no email e na notificação)"
+            placeholder="Escreva uma mensagem para o cidadão "
           />
           <p className="text-xs text-muted-foreground">
             Os documentos serão enviados por email e ficarão disponíveis na aba "Meus Documentos" do cidadão
@@ -300,7 +300,7 @@ export function ProtocolSendGeneratedDocumentTab({
         {/* Arquivos Adicionais */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <Label>Arquivos Adicionais (opcional)</Label>
+            <Label>Outros arquivos (opcional)</Label>
             <Button
               type="button"
               variant="outline"
@@ -308,7 +308,7 @@ export function ProtocolSendGeneratedDocumentTab({
               onClick={() => fileInputRef.current?.click()}
             >
               <Paperclip className="h-4 w-4 mr-2" />
-              Adicionar Arquivos
+              Escolher arquivo
             </Button>
           </div>
           <input
@@ -343,7 +343,7 @@ export function ProtocolSendGeneratedDocumentTab({
             </div>
           )}
           <p className="text-xs text-muted-foreground">
-            Arquivos aceitos: PDF, DOC, DOCX, JPG, PNG, TXT (máx. 10MB cada)
+            Foto, PDF ou documento de texto, até 10 MB cada.
           </p>
         </div>
 

@@ -50,7 +50,7 @@ const getTipoLabel = (tipo: Assignment['tipo']) => {
     case 'PRINCIPAL':
       return 'Principal'
     case 'DELEGADO':
-      return 'Delegado'
+      return 'Por um tempo'
     case 'ENCAMINHADO':
       return 'Encaminhado'
     case 'CONSULTA':
@@ -100,7 +100,7 @@ export function CurrentAssignmentCard({ protocolId, onReassign }: CurrentAssignm
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <User className="h-4 w-4" />
-            Atribuição Atual
+            Quem está cuidando
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -118,17 +118,17 @@ export function CurrentAssignmentCard({ protocolId, onReassign }: CurrentAssignm
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <User className="h-4 w-4" />
-            Atribuição Atual
+            Quem está cuidando
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-center py-4">
             <UserPlus className="h-8 w-8 mx-auto text-gray-400 mb-2" />
-            <p className="text-sm text-gray-600 mb-3">Protocolo não atribuído</p>
+            <p className="text-sm text-gray-600 mb-3">Ninguém está cuidando deste pedido ainda</p>
             {onReassign && (
               <Button size="sm" variant="outline" onClick={onReassign}>
                 <UserPlus className="h-4 w-4 mr-2" />
-                Atribuir agora
+                Escolher responsável
               </Button>
             )}
           </div>
@@ -144,7 +144,7 @@ export function CurrentAssignmentCard({ protocolId, onReassign }: CurrentAssignm
       <CardHeader>
         <CardTitle className="text-base flex items-center gap-2">
           <User className="h-4 w-4" />
-          Atribuição Atual
+          Quem está cuidando
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -181,7 +181,7 @@ export function CurrentAssignmentCard({ protocolId, onReassign }: CurrentAssignm
           <div className="flex items-center justify-between text-xs text-gray-600">
             <div className="flex items-center gap-1">
               <Clock className="h-3 w-3" />
-              <span>Atribuído há</span>
+              <span>Com este pedido há</span>
             </div>
             <span className="font-medium">
               {assignedAt
@@ -210,7 +210,7 @@ export function CurrentAssignmentCard({ protocolId, onReassign }: CurrentAssignm
         {onReassign && (
           <Button size="sm" variant="outline" className="w-full" onClick={onReassign}>
             <UserPlus className="h-4 w-4 mr-2" />
-            Reatribuir
+            Trocar responsável
           </Button>
         )}
       </CardContent>

@@ -6,6 +6,7 @@ import { AlertCircle, CheckCircle2, ChevronDown, Info, MessageSquare, Sparkles }
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import type { StageTodo } from '@/lib/stage-todo'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import {
   AI_NOTICE,
@@ -25,10 +26,15 @@ interface ReadinessCardProps {
   card: ReadinessCardData
   onAskCitizen: (ask: CitizenAsk) => void
   onReply: () => void
+  /** a pessoa respondeu: leva até a resposta */
+  onReviewAnswer?: () => void
+  /** o que a equipe faz antes de concluir a etapa; vale mais que "concluir a etapa" */
+  todo?: StageTodo | null
+  onOpenTab?: (tab: string) => void
 }
 
 /** Cartão no topo do pedido: em que pé está, o que falta e o que fazer agora */
-export function ReadinessCard({ protocolId, card, onAskCitizen, onReply }: ReadinessCardProps) {
+export function ReadinessCard({ protocolId, card, onAskCitizen, onReply, onReviewAnswer, todo, onOpenTab }: ReadinessCardProps) {
   const sense = readinessSense(card.status)
   const { review, notices, ok, waiting } = groupChecks(card.checks)
   const ask = citizenAsk(card)
@@ -44,7 +50,7 @@ export function ReadinessCard({ protocolId, card, onAskCitizen, onReply }: Readi
         {card.nextStep && (
           <div>
             <p className="text-xs font-medium text-muted-foreground">Próximo passo</p>
-            <p className="text-base font-semibold text-foreground">{card.nextStep.text}</p>
+            <p className="text-base font-semibold text-foreground">{todo?.text || card.nextStep.text}</p>
           </div>
         )}
 
@@ -101,6 +107,16 @@ export function ReadinessCard({ protocolId, card, onAskCitizen, onReply }: Readi
           {ask && (
             <Button size="sm" onClick={() => onAskCitizen(ask)}>
               Pedir ao cidadão
+            </Button>
+          )}
+          {todo && onOpenTab && (
+            <Button size="sm" onClick={() => onOpenTab(todo.tab)}>
+              {todo.action}
+            </Button>
+          )}
+          {onReviewAnswer && card.nextStep?.code === 'REVIEW_ANSWER' && (
+            <Button size="sm" onClick={onReviewAnswer}>
+              Ver o que a pessoa respondeu
             </Button>
           )}
           <Button size="sm" variant="outline" onClick={onReply}>

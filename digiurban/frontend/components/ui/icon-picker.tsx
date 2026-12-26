@@ -167,7 +167,7 @@ export function IconPicker({ value, onChange, label, placeholder }: IconPickerPr
       </Popover>
 
       <p className="text-xs text-gray-500">
-        Escolha um ícone da biblioteca Lucide React
+        Desenho que aparece ao lado do nome do serviço
       </p>
     </div>
   )

@@ -15,6 +15,7 @@ const LEGACY_TAB_MAP: Record<string, string> = {
   involved: 'envolvidos',
   location: 'dados',
   photos: 'documentos',
+  'resumo-final': 'resumo',
 }
 
 function normalizeTabId(tabId: unknown): string | null {
@@ -179,9 +180,10 @@ export function getContextualTabs(
 
   // Modo de conclusão - usar abas definidas no stage metadata
   if (viewMode === ProtocolViewMode.COMPLETING) {
-    // Priorizar abas definidas no metadata do stage
+    const base = ['resumo', 'documentos', 'documentos-gerados', 'enviar', 'comunicacao']
     if (currentStage?.metadata?.availableTabs) {
-      const tabs = normalizeTabs(currentStage.metadata.availableTabs, ['resumo-final', 'documentos-gerados', 'enviar', 'comunicacao'])
+      const tabs = normalizeTabs(currentStage.metadata.availableTabs, base)
+      for (const tab of base) if (!tabs.includes(tab)) tabs.push(tab)
       const allowedActions = currentStage?.metadata?.allowedActions || []
       if ((allowedActions.includes('CREATE_PENDING') || allowedActions.includes('REQUEST_INFO')) && !tabs.includes('pendencias')) {
         tabs.push('pendencias')
@@ -189,7 +191,7 @@ export function getContextualTabs(
       return tabs
     }
     // Fallback para abas padrão de conclusão
-    return ['resumo-final', 'documentos-gerados', 'enviar', 'comunicacao']
+    return base
   }
 
   // Modo ativo - abas contextuais
@@ -200,10 +202,10 @@ export function getContextualTabs(
   // Se a etapa define abas customizadas, usar elas
   if (currentStage.metadata?.availableTabs) {
     const tabs = normalizeTabs(currentStage.metadata.availableTabs, ['resumo', 'comunicacao'])
-    const allowedActions = currentStage.metadata?.allowedActions || []
-    if ((allowedActions.includes('CREATE_PENDING') || allowedActions.includes('REQUEST_INFO')) && !tabs.includes('pendencias')) {
-      tabs.push('pendencias')
-    }
+    // em qualquer etapa: os documentos da pessoa e as pendências (a resposta dela
+    // pode chegar numa etapa que não listava a aba, e ninguém conseguia aprová-la)
+    const needsAnswers = (currentStage.metadata?.requiredInputFieldIds?.length || 0) > 0
+    for (const tab of [...(needsAnswers ? ['dados'] : []), 'documentos', 'pendencias']) if (!tabs.includes(tab)) tabs.push(tab)
     return tabs
   }
 
@@ -317,7 +319,6 @@ export const TAB_LABELS: Record<string, { label: string; icon: string }> = {
   payment: { label: 'Pagamento', icon: 'CreditCard' },
 
   // Modo Completing
-  'resumo-final': { label: 'Resumo Final', icon: 'CheckCircle' },
   'documentos-gerados': { label: 'Documentos Gerados', icon: 'FileText' },
   enviar: { label: 'Enviar', icon: 'Send' },
 

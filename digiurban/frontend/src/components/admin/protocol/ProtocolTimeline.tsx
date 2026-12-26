@@ -43,7 +43,8 @@ interface TimelineEvent {
 interface ProtocolTimelineProps {
   protocol: {
     id: string
-    protocolNumber: string
+    protocolNumber?: string
+    number?: string
     createdAt: Date | string
     updatedAt: Date | string
     status: string
@@ -113,8 +114,8 @@ export function ProtocolTimeline({
       id: `protocol-created`,
       type: 'protocol',
       timestamp: new Date(protocol.createdAt),
-      title: 'Protocolo Criado',
-      description: `Protocolo ${protocol.protocolNumber} foi criado`,
+      title: 'Pedido enviado',
+      description: `Pedido ${protocol.protocolNumber || protocol.number || ''}`.trim(),
       status: 'created',
       actor: { id: 'system', name: 'Sistema', type: 'system' }
     })
@@ -126,7 +127,7 @@ export function ProtocolTimeline({
           id: `stage-${stage.id}-started`,
           type: 'stage',
           timestamp: new Date(stage.startedAt),
-          title: `Etapa Iniciada: ${stage.stageName}`,
+          title: `Começou a etapa: ${stage.stageName}`,
           description: stage.notes || undefined,
           status: 'started',
           actor: stage.assignedTo
@@ -140,7 +141,7 @@ export function ProtocolTimeline({
           id: `stage-${stage.id}-completed`,
           type: 'stage',
           timestamp: new Date(stage.completedAt),
-          title: `Etapa Concluída: ${stage.stageName}`,
+          title: `Etapa concluída: ${stage.stageName}`,
           description: stage.notes || undefined,
           status: stage.status,
           actor: stage.assignedTo
@@ -157,7 +158,7 @@ export function ProtocolTimeline({
           id: `document-${doc.id}-uploaded`,
           type: 'document',
           timestamp: new Date(doc.uploadedAt),
-          title: `Documento Enviado: ${doc.documentType}`,
+          title: `Documento enviado: ${doc.documentType}`,
           status: 'uploaded',
           actor: doc.uploadedBy
             ? { id: doc.uploadedBy.id, name: doc.uploadedBy.name, type: 'citizen' }
@@ -170,7 +171,7 @@ export function ProtocolTimeline({
           id: `document-${doc.id}-reviewed`,
           type: 'document',
           timestamp: new Date(doc.reviewedAt),
-          title: `Documento ${doc.status === 'APPROVED' ? 'Aprovado' : 'Rejeitado'}: ${doc.documentType}`,
+          title: `Documento ${doc.status === 'APPROVED' ? 'aprovado' : 'recusado'}: ${doc.documentType}`,
           description: doc.rejectionReason || undefined,
           status: doc.status,
           actor: doc.reviewedBy
@@ -186,7 +187,7 @@ export function ProtocolTimeline({
         id: `pending-${pending.id}-created`,
         type: 'pending',
         timestamp: new Date(pending.createdAt),
-        title: 'Pendência Criada',
+        title: 'Pedido feito à pessoa',
         description: pending.description,
         status: 'created',
         actor: pending.createdBy
@@ -199,7 +200,7 @@ export function ProtocolTimeline({
           id: `pending-${pending.id}-resolved`,
           type: 'pending',
           timestamp: new Date(pending.resolvedAt),
-          title: 'Pendência Resolvida',
+          title: 'Pessoa respondeu e a equipe conferiu',
           description: pending.resolution || pending.description,
           status: pending.status,
           actor: pending.resolvedBy
@@ -215,7 +216,7 @@ export function ProtocolTimeline({
         id: `interaction-${interaction.id}`,
         type: 'interaction',
         timestamp: new Date(interaction.createdAt),
-        title: interaction.isFromCitizen ? 'Mensagem do Cidadão' : 'Mensagem Enviada',
+        title: interaction.isFromCitizen ? 'Mensagem do cidadão' : 'Mensagem da equipe',
         description: interaction.message,
         metadata: { interactionType: interaction.interactionType },
         actor: interaction.sender
@@ -234,7 +235,7 @@ export function ProtocolTimeline({
         id: `citizen-link-${link.id}`,
         type: 'citizen-link',
         timestamp: new Date(link.createdAt),
-        title: 'Pessoa Vinculada',
+        title: 'Pessoa vinculada',
         description: `${link.linkedCitizen.name} (${link.relationshipType})`,
         actor: link.createdBy
           ? { id: link.createdBy.id, name: link.createdBy.name, type: 'user' }
@@ -328,14 +329,14 @@ export function ProtocolTimeline({
       const url = window.URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `timeline_protocolo_${protocol.protocolNumber}_${Date.now()}.pdf`
+      link.download = `historico-${protocol.protocolNumber || protocol.number}.pdf`
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
       window.URL.revokeObjectURL(url)
     } catch (error: any) {
       console.error('Erro ao exportar timeline:', error)
-      notify('Erro ao exportar timeline em PDF')
+      notify('Não foi possível baixar o histórico. Tente de novo.')
     }
   }
 
@@ -345,16 +346,13 @@ export function ProtocolTimeline({
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-lg font-semibold text-gray-900">
-            Linha do Tempo Completa
+            Histórico do pedido
           </h3>
-          <p className="text-sm text-gray-600">
-            {timelineEvents.length} evento{timelineEvents.length !== 1 ? 's' : ''} registrado{timelineEvents.length !== 1 ? 's' : ''}
-          </p>
         </div>
         {exportable && (
           <Button variant="outline" size="sm" onClick={handleExport}>
             <Download className="h-4 w-4 mr-2" />
-            Exportar PDF
+            Baixar PDF
           </Button>
         )}
       </div>
@@ -406,7 +404,7 @@ export function ProtocolTimeline({
                       )}
 
                       {/* Actor */}
-                      {event.actor && (
+                      {event.actor?.name && event.actor.type !== 'system' && (
                         <div className="flex items-center gap-2 mt-2">
                           <User className="h-3 w-3 text-gray-500" />
                           <span className="text-xs text-gray-600">
@@ -415,19 +413,11 @@ export function ProtocolTimeline({
                           <Badge variant="outline" className="text-xs">
                             {event.actor.type === 'user'
                               ? 'Servidor'
-                              : event.actor.type === 'citizen'
-                              ? 'Cidadão'
-                              : 'Sistema'}
+                              : 'Cidadão'}
                           </Badge>
                         </div>
                       )}
 
-                      {/* Metadata adicional */}
-                      {event.metadata?.interactionType && (
-                        <Badge variant="outline" className="mt-2 text-xs">
-                          {event.metadata.interactionType}
-                        </Badge>
-                      )}
                     </div>
                   </div>
                 </CardContent>

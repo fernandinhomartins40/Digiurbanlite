@@ -164,10 +164,10 @@ export function DocumentUpload({
 
             <div className="mb-3">
               <p className="text-sm text-gray-600 mb-1">
-                {allowCamera ? 'Tire uma foto ou selecione um arquivo' : 'Selecione um arquivo'}
+                {allowCamera ? 'Tire uma foto ou escolha um arquivo' : 'Escolha um arquivo'}
               </p>
               <p className="text-xs text-gray-500 break-words">
-                {formatAcceptedFormats(documentConfig.acceptedFormats)} até {documentConfig.maxSizeMB}MB
+                {formatAcceptedFormats(documentConfig.acceptedFormats)}, até {documentConfig.maxSizeMB} MB
               </p>
             </div>
 
@@ -188,7 +188,7 @@ export function DocumentUpload({
                   className="w-full"
                 >
                   <Camera className="h-4 w-4 mr-2 shrink-0" />
-                  Digitalizar
+                  Tirar foto
                 </Button>
               )}
 
@@ -200,7 +200,7 @@ export function DocumentUpload({
                 className="w-full"
               >
                 <Upload className="h-4 w-4 mr-2 shrink-0" />
-                Selecionar Arquivo
+                Escolher arquivo
               </Button>
             </div>
 
@@ -224,7 +224,7 @@ export function DocumentUpload({
                 {preview ? (
                   <img
                     src={preview}
-                    alt="Preview"
+                    alt=""
                     width={48}
                     height={48}
                     className="block w-12 h-12 object-cover"
@@ -247,7 +247,7 @@ export function DocumentUpload({
                 {!uploading && (
                   <p className="text-xs text-green-600 flex items-center gap-1 mt-0.5">
                     <Check className="h-3 w-3 shrink-0" />
-                    Pronto para envio
+                    Vai junto com o pedido
                   </p>
                 )}
               </div>
@@ -259,9 +259,9 @@ export function DocumentUpload({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-7 w-7 p-0"
+                    className="h-9 w-9 p-0"
                     onClick={() => setShowPreviewModal(true)}
-                    title="Visualizar"
+                    title="Ver" aria-label="Ver o arquivo"
                   >
                     <Eye className="h-3.5 w-3.5" />
                   </Button>
@@ -270,10 +270,10 @@ export function DocumentUpload({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
+                  className="h-9 w-9 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
                   onClick={removeFile}
                   disabled={disabled}
-                  title="Remover"
+                  title="Tirar" aria-label="Tirar o arquivo"
                 >
                   <X className="h-3.5 w-3.5" />
                 </Button>

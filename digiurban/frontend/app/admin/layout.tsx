@@ -21,8 +21,8 @@ export const revalidate = false
 
 export const metadata: Metadata = {
   title: {
-    default: 'Admin - DigiUrban',
-    template: '%s | Admin - DigiUrban',
+    default: 'Admin - Digiurban',
+    template: '%s | Admin - Digiurban',
   },
   robots: {
     index: false,

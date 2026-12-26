@@ -345,7 +345,7 @@ export default function PerfilPage() {
   const addressLine = address?.logradouro
     ? `${address.logradouro}${address.numero ? `, ${address.numero}` : ''}${address.complemento ? ` — ${address.complemento}` : ''}`
     : '';
-  const cityLine = [address?.bairro, address?.cidade && `${address.cidade}${address.uf ? `/${address.uf}` : ''}`, address?.cep].filter(Boolean).join(' · ');
+  const cityLine = [address?.bairro, address?.cidade && `${address.cidade}${address.uf ? `/${address.uf}` : ''}`, address?.cep && `CEP ${formatValue(address.cep, 'cep')}`].filter(Boolean).join(' · ');
 
   return (
     <CitizenLayout>
@@ -357,9 +357,9 @@ export default function PerfilPage() {
               {initials}
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-xl font-bold text-gray-900">{citizen?.name}</h1>
+              <h1 className="break-words text-xl font-bold text-gray-900">{citizen?.name}</h1>
               <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-500">
-                <span>CPF {citizen?.cpf}</span>
+                <span>CPF {formatValue(citizen?.cpf || '', 'cpf')}</span>
                 {level && <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium', level.className)}>{level.label}</span>}
               </div>
             </div>
@@ -714,7 +714,7 @@ export default function PerfilPage() {
             <span>
               <span className="block text-gray-900">Assistente com inteligência artificial</span>
               <span className="block text-xs text-gray-500">
-                {aiConsent ? 'Ligado: mensagens vão a serviços de IA, com CPF, telefone e e-mail escondidos.' : 'Desligado: atendimento pelos menus e pela busca.'}
+                {aiConsent ? 'Ligado: o que você escreve pode ir a serviços de IA para ajudar a preencher e responder. CPF, telefone e e-mail são escondidos antes.' : 'Desligado: tudo continua funcionando, com você preenchendo e pelos menus.'}
               </span>
             </span>
             <Button variant="outline" size="sm" onClick={toggleAi}>{aiConsent ? 'Desligar' : 'Ligar'}</Button>

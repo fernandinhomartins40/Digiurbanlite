@@ -30,7 +30,7 @@ function ConflictChoice({ field, value, offers, onChoose }: { field: AssistField
   const [other, setOther] = useState(false);
   const chosen = other ? OTHER : offers.findIndex((offer) => isFilled(value) && sameValue(offer.value, value)).toString();
   return (
-    <div className="space-y-2 rounded-xl border p-3">
+    <div data-ask={field.id} className="space-y-2 rounded-xl border p-3">
       <p id={id} className="text-sm font-medium text-gray-900">
         {field.label} {field.required && <span className="text-red-500">*</span>}
       </p>

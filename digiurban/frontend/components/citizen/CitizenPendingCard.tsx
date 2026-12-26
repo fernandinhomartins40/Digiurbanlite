@@ -2,15 +2,13 @@
 
 import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   AlertCircle,
-  FileText,
-  Info,
   Calendar,
   Send,
   CheckCircle2,
@@ -20,6 +18,7 @@ import {
 } from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
+import { senseClass } from '@/lib/senses'
 import { DocumentUpload } from '@/components/common/DocumentUpload'
 
 export interface ProtocolPending {
@@ -160,34 +159,6 @@ export function CitizenPendingCard({ pending, onResolve, onResolveWithDocument, 
     }))
   }
 
-  const getPriorityBadge = (priority: number) => {
-    if (priority >= 3) {
-      return <Badge variant="destructive" className="text-xs">Alta</Badge>
-    }
-    if (priority === 2) {
-      return <Badge className="bg-orange-500 text-white text-xs">Média</Badge>
-    }
-    return <Badge variant="outline" className="text-xs">Baixa</Badge>
-  }
-
-  const getTypeBadge = (type: string) => {
-    if (type === 'DOCUMENT') {
-      return (
-        <Badge variant="outline" className="border-blue-300 bg-blue-50 text-blue-700">
-          <FileText className="mr-1 h-3 w-3" />
-          Documento
-        </Badge>
-      )
-    }
-
-    return (
-      <Badge variant="outline" className="border-purple-300 bg-purple-50 text-purple-700">
-        <Info className="mr-1 h-3 w-3" />
-        Informação
-      </Badge>
-    )
-  }
-
   const getStatusIcon = () => {
     switch (pending.status) {
       case 'RESOLVED':
@@ -204,67 +175,37 @@ export function CitizenPendingCard({ pending, onResolve, onResolveWithDocument, 
     }
   }
 
-  const getStatusBadge = () => {
-    switch (pending.status) {
-      case 'RESOLVED':
-        return <Badge className="bg-green-600 text-white">Resolvida</Badge>
-      case 'IN_PROGRESS':
-        return <Badge className="bg-yellow-500 text-white">Em andamento</Badge>
-      case 'UNDER_REVIEW':
-        return <Badge className="bg-blue-600 text-white">Em análise</Badge>
-      case 'CANCELLED':
-        return <Badge variant="outline" className="text-gray-600">Cancelada</Badge>
-      case 'EXPIRED':
-        return <Badge variant="outline" className="text-gray-600">Expirada</Badge>
-      default:
-        return <Badge className="bg-orange-500 text-white">Pendente</Badge>
-    }
-  }
+  const situation: { className: string; label: string } =
+    pending.status === 'RESOLVED' ? { className: senseClass('done'), label: 'Resolvido' }
+    : isUnderReview ? { className: senseClass('progress'), label: 'A prefeitura está conferindo' }
+    : isPending ? (isOverdue ? { className: senseClass('late'), label: 'Prazo vencido' } : { className: senseClass('waiting'), label: 'Aguardando você' })
+    : { className: senseClass('off'), label: pending.status === 'EXPIRED' ? 'Prazo encerrado' : 'Não é mais necessário' }
 
   return (
-    <Card className={`${
-      isPending
-        ? isOverdue
-          ? 'border-red-300 bg-red-50'
-          : 'border-orange-300 bg-orange-50'
-        : isUnderReview
-          ? 'border-blue-200 bg-blue-50'
-        : pending.status === 'RESOLVED'
-          ? 'border-green-200 bg-green-50'
-          : 'border-gray-200 bg-gray-50'
-    }`}>
+    <Card>
       <CardHeader>
         <CardTitle className="flex items-start justify-between gap-3">
           <div className="flex flex-1 items-start gap-2">
             {getStatusIcon()}
             <div className="flex-1 space-y-2">
               <h3 className="text-base font-semibold leading-tight">
-                {pending.title || pending.metadata?.title || 'Pendência'}
+                {pending.title || pending.metadata?.title || 'A prefeitura precisa de você'}
               </h3>
-              <div className="flex flex-wrap items-center gap-2">
-                {getTypeBadge(pendingType)}
-                {getPriorityBadge(pending.priority)}
-                {getStatusBadge()}
-                {pending.blocksProgress && (
-                  <Badge variant="destructive" className="text-xs">
-                    Bloqueia fluxo
-                  </Badge>
-                )}
-              </div>
+              <span className={situation.className}>{situation.label}</span>
             </div>
           </div>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
-          <p className="text-sm leading-relaxed text-gray-700">{pending.description}</p>
+          <p className="text-sm leading-relaxed whitespace-pre-line break-words text-gray-700">{pending.description}</p>
         </div>
 
         <div className="flex flex-wrap gap-4 text-sm text-gray-600">
           <div className="flex items-center gap-1">
             <Clock className="h-4 w-4" />
             <span>
-              Criada em {format(new Date(pending.createdAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
+              Pedido em {format(new Date(pending.createdAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
             </span>
           </div>
           {pending.dueDate && (
@@ -282,10 +223,10 @@ export function CitizenPendingCard({ pending, onResolve, onResolveWithDocument, 
           <div className="rounded-lg border border-blue-300 bg-blue-100 p-3">
             <p className="mb-1 flex items-center gap-1 text-sm font-medium text-blue-900">
               <Clock className="h-4 w-4" />
-              Resposta enviada para análise
+              Sua resposta foi enviada
             </p>
             <p className="text-sm text-blue-800">
-              A equipe recebeu sua resposta e fará a validação antes de retomar o protocolo.
+              A prefeitura vai conferir e continuar o seu pedido.
             </p>
             {pending.submittedAt && (
               <p className="mt-2 text-xs text-blue-700">
@@ -302,12 +243,12 @@ export function CitizenPendingCard({ pending, onResolve, onResolveWithDocument, 
           <div className="rounded-lg border border-green-300 bg-green-100 p-3">
             <p className="mb-1 flex items-center gap-1 text-sm font-medium text-green-900">
               <Check className="h-4 w-4" />
-              Resolução enviada
+              Sua resposta
             </p>
             <p className="text-sm text-green-800">{pending.resolution}</p>
             {pending.resolvedAt && (
               <p className="mt-2 text-xs text-green-700">
-                Resolvida em {format(new Date(pending.resolvedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
+                Resolvido em {format(new Date(pending.resolvedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
               </p>
             )}
           </div>
@@ -317,16 +258,12 @@ export function CitizenPendingCard({ pending, onResolve, onResolveWithDocument, 
           <div className="space-y-3 border-t pt-2">
             {isDocumentType ? (
               <>
-                <div className="mb-2 text-sm font-medium text-gray-700">
-                  Enviar documentos para resolver esta pendência:
-                </div>
                 <div className="space-y-3">
                   {documentRequests.map((document) => (
                     <DocumentUpload
                       key={document.id}
                       documentConfig={{
                         name: document.label,
-                        description: pending.description,
                         required: document.required !== false,
                         acceptedFormats: ['pdf', 'jpg', 'jpeg', 'png'],
                         allowCameraUpload: true,
@@ -351,7 +288,7 @@ export function CitizenPendingCard({ pending, onResolve, onResolveWithDocument, 
                   ) : (
                     <>
                       <Send className="mr-2 h-5 w-5" />
-                      Enviar Documento{uploadedCount > 1 ? 's' : ''}
+                      Enviar{uploadedCount > 1 ? ' documentos' : ' documento'}
                     </>
                   )}
                 </Button>
@@ -364,7 +301,7 @@ export function CitizenPendingCard({ pending, onResolve, onResolveWithDocument, 
             ) : isInformationType && Array.isArray(pending.metadata?.fields) && pending.metadata.fields.length > 0 ? (
               <>
                 <div className="mb-3 text-sm font-medium text-gray-700">
-                  Preencha as informações solicitadas:
+                  Preencha o que a prefeitura pediu:
                 </div>
                 <div className="space-y-4">
                   {pending.metadata.fields.map((field: any) => (
@@ -381,10 +318,17 @@ export function CitizenPendingCard({ pending, onResolve, onResolveWithDocument, 
                           onChange={(e) => handleDynamicFieldChange(field.id, e.target.value)}
                           rows={3}
                         />
+                      ) : Array.isArray(field.options) && field.options.length > 0 ? (
+                        <Select value={dynamicFieldValues[field.id] || ''} onValueChange={(value) => handleDynamicFieldChange(field.id, value)}>
+                          <SelectTrigger id={field.id}><SelectValue placeholder="Escolha uma opção" /></SelectTrigger>
+                          <SelectContent>
+                            {field.options.map((option: string) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
                       ) : (
                         <Input
                           id={field.id}
-                          type={field.type || 'text'}
+                          type={['number', 'date', 'email', 'tel'].includes(field.type) ? field.type : 'text'}
                           placeholder={field.placeholder || ''}
                           value={dynamicFieldValues[field.id] || ''}
                           onChange={(e) => handleDynamicFieldChange(field.id, e.target.value)}
@@ -410,7 +354,7 @@ export function CitizenPendingCard({ pending, onResolve, onResolveWithDocument, 
                   ) : (
                     <>
                       <Send className="mr-2 h-5 w-5" />
-                      Enviar Informações
+                      Enviar resposta
                     </>
                   )}
                 </Button>
@@ -419,10 +363,10 @@ export function CitizenPendingCard({ pending, onResolve, onResolveWithDocument, 
               <>
                 <div>
                   <label className="mb-2 block text-sm font-medium text-gray-700">
-                    Enviar resposta para resolver esta pendência:
+                    Sua resposta
                   </label>
                   <Textarea
-                    placeholder="Descreva como você resolveu esta pendência ou forneça as informações solicitadas..."
+                    placeholder="Escreva aqui"
                     value={resolution}
                     onChange={(e) => setResolution(e.target.value)}
                     rows={4}
@@ -442,14 +386,14 @@ export function CitizenPendingCard({ pending, onResolve, onResolveWithDocument, 
                   ) : (
                     <>
                       <Send className="mr-2 h-4 w-4" />
-                      Enviar Resolução
+                      Enviar resposta
                     </>
                   )}
                 </Button>
               </>
             )}
             <p className="text-center text-xs text-gray-500">
-              Após o envio, a equipe responsável irá analisar sua resposta.
+              Depois de enviar, a prefeitura confere e continua o pedido.
             </p>
           </div>
         )}

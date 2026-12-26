@@ -19,13 +19,12 @@ const InputWithCounter = React.forwardRef<HTMLInputElement, InputWithCounterProp
     };
 
     React.useEffect(() => {
-      if (props.value) {
-        setLength(String(props.value).length);
-      }
+      if (props.value !== undefined) setLength(String(props.value ?? '').length);
     }, [props.value]);
 
-    const showCounterElement = showCounter && maxLength;
     const isNearLimit = maxLength && length >= maxLength * 0.8;
+    // só perto do limite: antes disso o número não ajuda ninguém
+    const showCounterElement = showCounter && isNearLimit;
     const isAtLimit = maxLength && length >= maxLength;
 
     return (

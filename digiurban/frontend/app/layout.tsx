@@ -32,8 +32,8 @@ const appFont = Manrope({
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || 'https://digiurban.com.br'),
   title: {
-    default: 'DigiUrban - Sistema de Gestão Municipal Digital',
-    template: '%s | DigiUrban'
+    default: 'Digiurban - Sistema de Gestão Municipal Digital',
+    template: '%s | Digiurban'
   },
   description: 'Plataforma completa para gestão municipal com foco em protocolos digitais. Acesse serviços públicos online, acompanhe protocolos em tempo real e gerencie documentos de forma 100% digital. Disponível 24/7, seguro e gratuito para cidadãos.',
   manifest: '/manifest.json',
@@ -46,7 +46,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'DigiUrban',
+    title: 'Digiurban',
     startupImage: [
       {
         url: '/apple-touch-icon.png',
@@ -54,7 +54,7 @@ export const metadata: Metadata = {
       },
     ],
   },
-  applicationName: 'DigiUrban',
+  applicationName: 'Digiurban',
   keywords: [
     'gestão municipal',
     'serviços públicos online',
@@ -72,9 +72,9 @@ export const metadata: Metadata = {
     'transformação digital',
     'administração pública',
   ],
-  authors: [{ name: 'DigiUrban', url: 'https://digiurban.com.br' }],
-  creator: 'DigiUrban',
-  publisher: 'DigiUrban',
+  authors: [{ name: 'Digiurban', url: 'https://digiurban.com.br' }],
+  creator: 'Digiurban',
+  publisher: 'Digiurban',
   category: 'government',
   classification: 'Government Services',
   robots: {
@@ -115,22 +115,22 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'pt_BR',
     url: '/',
-    siteName: 'DigiUrban',
-    title: 'DigiUrban - Sistema de Gestão Municipal Digital',
+    siteName: 'Digiurban',
+    title: 'Digiurban - Sistema de Gestão Municipal Digital',
     description: 'Plataforma completa para gestão municipal com foco em protocolos digitais e atendimento ao cidadão. Acesse serviços públicos 24/7 de forma gratuita e segura.',
     images: [
       {
         url: '/icon-512x512.png',
         width: 512,
         height: 512,
-        alt: 'DigiUrban - Plataforma de Gestão Municipal Digital',
+        alt: 'Digiurban - Plataforma de Gestão Municipal Digital',
         type: 'image/png',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'DigiUrban - Sistema de Gestão Municipal Digital',
+    title: 'Digiurban - Sistema de Gestão Municipal Digital',
     description: 'Plataforma completa para gestão municipal com foco em protocolos digitais e atendimento ao cidadão. Disponível 24/7, gratuito e seguro.',
     images: ['/icon-512x512.png'],
     creator: '@DigiUrban',

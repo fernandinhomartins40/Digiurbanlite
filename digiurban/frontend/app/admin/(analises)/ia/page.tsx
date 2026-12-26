@@ -1018,7 +1018,7 @@ export default function AdminAiPage() {
                         }`}
                       >
                         <div className={`mb-2 flex items-center gap-2 text-[11px] ${isUser ? 'text-cyan-700' : 'text-slate-500'}`}>
-                          <span className="font-semibold uppercase tracking-wide">{isUser ? 'Você' : 'DigiUrban IA'}</span>
+                          <span className="font-semibold uppercase tracking-wide">{isUser ? 'Você' : 'Digiurban IA'}</span>
                           <span>{formatDate(message.createdAt)}</span>
                         </div>
 

@@ -19,7 +19,6 @@ export const PROTOCOL_TAB_GROUPS: { id: string; label: string; tabs: { id: strin
     label: 'Pedido',
     tabs: [
       { id: 'resumo', label: 'Resumo' },
-      { id: 'resumo-final', label: 'Resumo final' },
       { id: 'dados', label: 'Dados informados' },
       { id: 'documentos', label: 'Documentos do cidadão' },
     ],

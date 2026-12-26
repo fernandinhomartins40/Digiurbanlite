@@ -205,7 +205,7 @@ export function BasicInfoStep({ formData, departments, onChange, errors }: Basic
               className="flex-1"
             />
           </div>
-          <p className="text-xs text-gray-500">Cor utilizada em badges e destaques</p>
+          <p className="text-xs text-gray-500">Cor do serviço nas listas</p>
         </div>
       </div>
     </div>

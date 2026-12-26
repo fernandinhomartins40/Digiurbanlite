@@ -87,7 +87,7 @@ export default function CitizenHomePage() {
                   className="flex items-center justify-between gap-3 rounded-lg border border-orange-200 bg-white px-4 py-3 hover:border-orange-400"
                 >
                   <span className="min-w-0">
-                    <span className="block font-medium text-gray-900 truncate">{protocol.service?.name || protocol.title}</span>
+                    <span className="block break-words font-medium text-gray-900">{protocol.service?.name || protocol.title}</span>
                     <span className="block text-xs text-muted-foreground">Pedido nº {protocol.number}</span>
                   </span>
                   <span className="shrink-0 text-sm font-semibold text-orange-700">Responder</span>
@@ -129,7 +129,7 @@ export default function CitizenHomePage() {
                     <Link
                       key={service.id}
                       href={`/cidadao/servicos/${service.id}/solicitar`}
-                      className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/50"
+                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 hover:bg-muted/50"
                     >
                       <span className="min-w-0">
                         <span className="block font-medium text-gray-900">{service.name}</span>
@@ -202,7 +202,7 @@ export default function CitizenHomePage() {
                   const forecast = !open
                     ? null
                     : p.slaPaused
-                      ? 'Espera resposta sua'
+                      ? ((protocol.openCitizenPendingsCount || 0) > 0 ? 'Espera resposta sua' : 'A prefeitura está conferindo')
                       : p.isLate
                         ? 'Atrasado'
                         : p.expectedEndDate
@@ -212,12 +212,12 @@ export default function CitizenHomePage() {
                     <Link
                       key={protocol.id}
                       href={`/cidadao/protocolos/${protocol.id}`}
-                      className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/50"
+                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 hover:bg-muted/50"
                     >
-                      <span className="min-w-0 flex items-start gap-3">
+                      <span className="flex min-w-[15rem] flex-1 items-start gap-3">
                         <FileText className="h-5 w-5 mt-0.5 shrink-0 text-gray-400" />
                         <span className="min-w-0">
-                          <span className="block font-medium text-gray-900 truncate">{protocol.service?.name || protocol.title}</span>
+                          <span className="block break-words font-medium text-gray-900">{protocol.service?.name || protocol.title}</span>
                           <span className="block text-xs text-muted-foreground">
                             Nº {protocol.number} · {formatDate(protocol.createdAt)}
                             {forecast && (
@@ -226,7 +226,7 @@ export default function CitizenHomePage() {
                           </span>
                         </span>
                       </span>
-                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${status.className}`}>
+                      <span className={`ml-8 shrink-0 sm:ml-0 ${status.className}`}>
                         {status.label}
                       </span>
                     </Link>

@@ -180,6 +180,24 @@ const markdownComponents = {
   code: ({ children }: any) => <code className="text-xs bg-slate-100 px-1 rounded break-all">{children}</code>,
 };
 
+/** Endereço do próprio site ou de *.gov.br */
+function isOwnOrGovLink(href?: string): boolean {
+  if (!href) return false;
+  try {
+    const url = new URL(href, window.location.origin);
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password) return false;
+    return url.origin === window.location.origin || url.hostname === 'gov.br' || url.hostname.endsWith('.gov.br');
+  } catch {
+    return false;
+  }
+}
+
+/** Texto escrito pela IA: link para outro site aparece só como texto */
+const aiMarkdownComponents = {
+  ...markdownComponents,
+  a: ({ href, children }: any) => (isOwnOrGovLink(href) ? <a href={href}>{children}</a> : <span>{children}</span>),
+};
+
 export function BotMessageRenderer({ message, onInteraction, disabled = false, animate = false, onReveal }: BotMessageRendererProps) {
   const metadata = message?.metadata || {};
   const messageType = message?.messageType || metadata.messageType || 'text';
@@ -432,7 +450,7 @@ export function BotMessageRenderer({ message, onInteraction, disabled = false, a
       {bubbles.slice(0, bubblesShown).map((text, i) => (
         <div key={i} className="du-pop w-full min-w-0 max-w-full rounded-lg border border-blue-100 bg-white p-3.5 shadow-sm overflow-hidden">
           <div className="min-w-0 text-sm leading-6 text-slate-800 break-words [overflow-wrap:anywhere]">
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={metadata.aiText ? aiMarkdownComponents : markdownComponents}>
               {text}
             </ReactMarkdown>
           </div>

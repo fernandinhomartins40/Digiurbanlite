@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { AlertCircle, ArrowLeft } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { useAdminAuth } from '@/contexts/AdminAuthContext'
 import { useToast } from '@/hooks/use-toast'
 import {
@@ -21,7 +21,9 @@ export default function ProtocolPendingCreationPage() {
   const { toast } = useToast()
 
   const protocolId = params.id as string
-  const creationContext = decodePendingCreationContext(searchParams.get('context')) as PendingCreationContext | null
+  const encodedContext = searchParams.get('context')
+  // o mesmo objeto entre um desenho e outro: um novo a cada vez apagava o que a pessoa escreveu
+  const creationContext = useMemo<PendingCreationContext | null>(() => decodePendingCreationContext(encodedContext), [encodedContext])
 
   const [protocol, setProtocol] = useState<any>(null)
   const [loading, setLoading] = useState(true)
@@ -36,12 +38,12 @@ export default function ProtocolPendingCreationPage() {
         setLoading(true)
         const response = await apiRequest(`/protocols/${protocolId}`)
         if (!response?.success) {
-          throw new Error(response?.error || 'Erro ao carregar protocolo')
+          throw new Error(response?.error || 'Não foi possível abrir o pedido')
         }
         setProtocol(response.data)
       } catch (error) {
         toast({
-          title: 'Erro ao carregar protocolo',
+          title: 'Não foi possível abrir o pedido',
           description: error instanceof Error ? error.message : 'Erro desconhecido',
           variant: 'destructive',
         })
@@ -62,12 +64,12 @@ export default function ProtocolPendingCreationPage() {
           <div className="space-y-2">
             <Button variant="ghost" className="w-fit px-0 text-muted-foreground" onClick={backToProtocol}>
               <ArrowLeft className="mr-2 h-4 w-4" />
-              Voltar para o protocolo
+              Voltar para o pedido
             </Button>
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight">Criar pendência</h1>
+              <h1 className="text-2xl font-semibold tracking-tight">Pedir ao cidadão</h1>
               <p className="text-sm text-muted-foreground">
-                Registre uma pendência vinculada ao protocolo e à etapa atual, com seleção precisa de documentos e dados exigidos pelo serviço.
+                A pessoa recebe o aviso e responde pelo portal. O prazo do pedido fica parado até ela responder.
               </p>
             </div>
           </div>
@@ -80,30 +82,10 @@ export default function ProtocolPendingCreationPage() {
           )}
         </div>
 
-        {creationContext?.stageName && (
-          <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
-            <div className="flex items-start gap-3">
-              <AlertCircle className="mt-0.5 h-5 w-5 text-amber-700" />
-              <div className="space-y-1 text-sm">
-                <p className="font-medium text-amber-950">Origem da criação</p>
-                <p className="text-amber-800">
-                  Esta pendência será criada a partir da etapa <span className="font-medium">{creationContext.stageName}</span>.
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
         <Card>
-          <CardHeader>
-            <CardTitle>Formulário da pendência</CardTitle>
-            <CardDescription>
-              Selecione exatamente os documentos ou campos que o cidadão precisa complementar.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+          <CardContent className="pt-6">
             {loading ? (
-              <div className="py-12 text-center text-sm text-muted-foreground">Carregando dados do protocolo...</div>
+              <div className="py-12 text-center text-sm text-muted-foreground">Carregando...</div>
             ) : (
               <ProtocolPendingCreationForm
                 protocolId={protocolId}

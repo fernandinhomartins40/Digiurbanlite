@@ -14,7 +14,7 @@ import { useServiceCards } from '@/components/citizen/cards/useCitizenCards';
 import type { CardKind, CardOption } from '@/components/citizen/cards/card-kinds';
 import { readDraft } from './assist-draft';
 import { Dependent, valuesFromDependent } from './dependents';
-import { isFilled, sameValue, toScreen, toServer } from './field-values';
+import { isFilled, plain, sameValue, toScreen, toServer } from './field-values';
 import { AssistField, FieldValue, isOwnField, Origin, UnderstoodService } from './types';
 import { useAssistApi } from './useAssistApi';
 
@@ -51,9 +51,19 @@ interface Input {
   updateField: (fieldId: string, value: any) => void;
 }
 
-/** Valores diferentes entre si, na ordem em que chegaram */
+/** "Rua A, 10" e "Rua A, 10, Centro" são o mesmo endereço: um só completa o outro */
+function completes(longer: FieldValue, shorter: FieldValue): boolean {
+  const start = plain(shorter);
+  return /[a-z] .*\d/.test(start) && plain(longer).startsWith(`${start} `);
+}
+
+/** Valores diferentes entre si, na ordem em que chegaram; entre iguais, fica o mais completo */
 export function distinctOffers(offers: Offer[] = []): Offer[] {
-  return offers.reduce<Offer[]>((list, offer) => (list.some((other) => sameValue(other.value, offer.value)) ? list : [...list, offer]), []);
+  return offers.reduce<Offer[]>((list, offer) => {
+    if (list.some((other) => sameValue(other.value, offer.value) || completes(other.value, offer.value))) return list;
+    const at = list.findIndex((other) => completes(offer.value, other.value));
+    return at < 0 ? [...list, offer] : list.map((other, index) => (index === at ? offer : other));
+  }, []);
 }
 
 const NOT_READ = 'Não consegui ler esta foto. Você pode preencher os campos e continuar.';

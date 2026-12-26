@@ -124,7 +124,7 @@ export function WorkbenchHeader({ data, loading }: { data?: WorkbenchData; loadi
   )
 }
 
-function ItemRow({ item }: { item: WorkbenchItem }) {
+function ItemRow({ item, hideType }: { item: WorkbenchItem; hideType?: boolean }) {
   return (
     <Link
       href={item.link}
@@ -133,8 +133,7 @@ function ItemRow({ item }: { item: WorkbenchItem }) {
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{item.titulo}</p>
         <p className="truncate text-xs text-muted-foreground">
-          {TIPO_LABEL[item.tipo]}
-          {item.subtitulo ? ` · ${item.subtitulo}` : ''}
+          {[hideType ? null : TIPO_LABEL[item.tipo], item.subtitulo].filter(Boolean).join(' · ')}
         </p>
       </div>
       {formatPrazo(item) && (
@@ -149,7 +148,7 @@ function ItemRow({ item }: { item: WorkbenchItem }) {
 
 const PRONTOS_VISIVEIS = 5
 
-/** Pedidos com tudo conferido. Continuam também na lista por prazo, logo abaixo. */
+/** Pedidos com tudo conferido. Em "Tudo", saem da lista por prazo para não aparecer duas vezes. */
 function ReadyToDecide({ data }: { data: NonNullable<WorkbenchData['prontosParaDecidir']> }) {
   const [todos, setTodos] = useState(false)
   const itens = todos ? data.itens : data.itens.slice(0, PRONTOS_VISIVEIS)
@@ -157,11 +156,11 @@ function ReadyToDecide({ data }: { data: NonNullable<WorkbenchData['prontosParaD
     <section className="space-y-2">
       <h2 className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
         <span className={senseClass('done')}>Prontos para decidir ({data.total})</span>
-        <span className="font-normal text-muted-foreground">Já conferidos. Também aparecem na lista abaixo.</span>
+        <span className="font-normal text-muted-foreground">Já conferidos.</span>
       </h2>
       <div className="divide-y rounded-md border bg-card">
         {itens.map((item) => (
-          <ItemRow key={item.id} item={item} />
+          <ItemRow key={item.id} item={item} hideType />
         ))}
       </div>
       {!todos && data.itens.length > PRONTOS_VISIVEIS && (
@@ -210,7 +209,8 @@ export function WorkbenchList({
 
   const tipos = (Object.keys(TIPO_LABEL) as WorkbenchTipo[]).filter((t) => (data.contagem[t] ?? 0) > 0)
   const ativo = filtro !== 'tudo' && !tipos.includes(filtro) ? 'tudo' : filtro
-  const itens = ativo === 'tudo' ? data.itens : data.itens.filter((i) => i.tipo === ativo)
+  const prontos = new Set(data.prontosParaDecidir?.itens.map((i) => i.link))
+  const itens = ativo === 'tudo' ? data.itens.filter((i) => !prontos.has(i.link)) : data.itens.filter((i) => i.tipo === ativo)
 
   return (
     <div className="space-y-4">
@@ -264,7 +264,7 @@ export function WorkbenchList({
             </div>
           )}
 
-          {(ativo === 'tudo' || ativo === 'pedido') && !!data.prontosParaDecidir?.itens.length && (
+          {ativo === 'tudo' && !!data.prontosParaDecidir?.itens.length && (
             <ReadyToDecide data={data.prontosParaDecidir} />
           )}
 

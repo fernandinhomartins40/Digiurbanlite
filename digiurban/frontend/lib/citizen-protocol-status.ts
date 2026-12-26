@@ -9,7 +9,11 @@ export interface CitizenStatusInfo {
   className: string;
 }
 
-/** `openCitizenPendings` > 0 mostra "Aguardando você" mesmo que o status ainda seja outro */
+/**
+ * `openCitizenPendings` manda: > 0 mostra "Aguardando você" mesmo com outro status; 0 num pedido
+ * em pendência = a pessoa já respondeu e a prefeitura está conferindo
+ */
 export function citizenStatusInfo(status: string, openCitizenPendings = 0): CitizenStatusInfo {
+  if (status === 'PENDENCIA' && openCitizenPendings === 0) return protocolSense('PROGRESSO', 'citizen');
   return protocolSense(status, 'citizen', openCitizenPendings > 0);
 }

@@ -54,7 +54,7 @@ export function OrganizationStructuredData() {
   const schema: OrganizationSchema = {
     '@context': 'https://schema.org',
     '@type': 'GovernmentOrganization',
-    name: 'DigiUrban',
+    name: 'Digiurban',
     url: 'https://digiurban.com.br',
     logo: 'https://digiurban.com.br/icon-512x512.png',
     description: 'Plataforma completa para gestão municipal com foco em protocolos e atendimento ao cidadão.',
@@ -78,7 +78,7 @@ export function WebsiteStructuredData() {
   const schema: WebsiteSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    name: 'DigiUrban',
+    name: 'Digiurban',
     url: 'https://digiurban.com.br',
     description: 'Plataforma digital de serviços públicos municipais disponível 24/7',
     inLanguage: 'pt-BR',
@@ -107,7 +107,7 @@ export function GovernmentServiceStructuredData() {
       description: 'Agendamento de consultas, marcação de exames e acesso à carteira de vacinação digital',
       provider: {
         '@type': 'GovernmentOrganization',
-        name: 'DigiUrban',
+        name: 'Digiurban',
       },
       serviceType: 'Saúde Pública',
       areaServed: {
@@ -127,7 +127,7 @@ export function GovernmentServiceStructuredData() {
       description: 'Matrícula escolar, transferências e emissão de declarações educacionais',
       provider: {
         '@type': 'GovernmentOrganization',
-        name: 'DigiUrban',
+        name: 'Digiurban',
       },
       serviceType: 'Educação',
       areaServed: {
@@ -147,7 +147,7 @@ export function GovernmentServiceStructuredData() {
       description: 'Acesso a programas sociais, benefícios e cadastro único',
       provider: {
         '@type': 'GovernmentOrganization',
-        name: 'DigiUrban',
+        name: 'Digiurban',
       },
       serviceType: 'Assistência Social',
       areaServed: {
@@ -178,10 +178,10 @@ export function FAQStructuredData() {
     mainEntity: [
       {
         '@type': 'Question',
-        name: 'O DigiUrban é gratuito para cidadãos?',
+        name: 'O Digiurban é gratuito para cidadãos?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: 'Sim! A plataforma DigiUrban é 100% gratuita para todos os cidadãos. Você pode acessar todos os serviços municipais sem qualquer custo.',
+          text: 'Sim! A plataforma Digiurban é 100% gratuita para todos os cidadãos. Você pode acessar todos os serviços municipais sem qualquer custo.',
         },
       },
       {
@@ -197,7 +197,7 @@ export function FAQStructuredData() {
         name: 'A plataforma está disponível 24 horas?',
         acceptedAnswer: {
           '@type': 'Answer',
-          text: 'Sim! O DigiUrban está disponível 24 horas por dia, 7 dias por semana. Você pode solicitar serviços e acompanhar protocolos a qualquer momento.',
+          text: 'Sim! O Digiurban está disponível 24 horas por dia, 7 dias por semana. Você pode solicitar serviços e acompanhar protocolos a qualquer momento.',
         },
       },
       {

@@ -3,7 +3,7 @@
 /**
  * E-mails do sistema da prefeitura: nome do remetente, e-mail para respostas,
  * liga/desliga dos avisos e lista do que foi enviado (endereços mascarados).
- * O DigiUrban não tem caixa de entrada — só envia e-mails automáticos.
+ * O Digiurban não tem caixa de entrada — só envia e-mails automáticos.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -131,7 +131,7 @@ export default function SystemEmailPage() {
         <Card className="border-amber-300">
           <CardContent className="py-4 flex gap-3 text-sm">
             <TriangleAlert className="h-5 w-5 text-amber-600 shrink-0" />
-            <p>O envio de e-mails ainda não foi ligado pela equipe do DigiUrban. Os e-mails ficam guardados e saem assim que for ligado.</p>
+            <p>O envio de e-mails ainda não foi ligado pela equipe do Digiurban. Os e-mails ficam guardados e saem assim que for ligado.</p>
           </CardContent>
         </Card>
       )}

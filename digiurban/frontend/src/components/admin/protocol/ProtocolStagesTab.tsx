@@ -36,12 +36,12 @@ export function ProtocolStagesTab({ protocolId, stages, onRefresh, onCreatePendi
 
   const getStatusBadge = (status: StageStatus) => {
     const config: Record<StageStatus, { label: string; className: string }> = {
-      [StageStatus.PENDING]: { label: 'Pendente', className: 'bg-gray-100 text-gray-700' },
+      [StageStatus.PENDING]: { label: 'Ainda não começou', className: 'bg-gray-100 text-gray-700' },
       [StageStatus.IN_PROGRESS]: { label: 'Em andamento', className: 'bg-blue-100 text-blue-700' },
       [StageStatus.PAUSED]: { label: 'Pausada', className: 'bg-amber-100 text-amber-700' },
       [StageStatus.COMPLETED]: { label: 'Conclu?da', className: 'bg-green-100 text-green-700' },
       [StageStatus.SKIPPED]: { label: 'Pulada', className: 'bg-gray-100 text-gray-500' },
-      [StageStatus.FAILED]: { label: 'Falhou', className: 'bg-red-100 text-red-700' },
+      [StageStatus.FAILED]: { label: 'Não aprovada', className: 'bg-red-100 text-red-700' },
     }
 
     return <Badge variant="outline" className={config[status].className}>{config[status].label}</Badge>
@@ -74,7 +74,7 @@ export function ProtocolStagesTab({ protocolId, stages, onRefresh, onCreatePendi
         <Card>
           <CardContent className="p-8 text-center text-muted-foreground">
             <AlertCircle className="mx-auto mb-2 h-12 w-12 opacity-50" />
-            <p>Nenhum workflow configurado para este protocolo</p>
+            <p>Este pedido não tem etapas</p>
           </CardContent>
         </Card>
       ) : (
@@ -104,13 +104,13 @@ export function ProtocolStagesTab({ protocolId, stages, onRefresh, onCreatePendi
                           {stage.startedAt && (
                             <div>
                               <span className="font-medium">Iniciada:</span>{' '}
-                              {format(new Date(stage.startedAt), "dd/MM/yyyy '?s' HH:mm", { locale: ptBR })}
+                              {format(new Date(stage.startedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
                             </div>
                           )}
                           {stage.completedAt && (
                             <div>
                               <span className="font-medium">Conclu?da:</span>{' '}
-                              {format(new Date(stage.completedAt), "dd/MM/yyyy '?s' HH:mm", { locale: ptBR })}
+                              {format(new Date(stage.completedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
                             </div>
                           )}
                           {stage.dueDate && (

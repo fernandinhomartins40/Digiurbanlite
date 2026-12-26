@@ -60,11 +60,8 @@ export function WorkflowProgressBar({ stages, compact = false }: WorkflowProgres
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <h3 className="text-sm font-medium text-gray-900">Etapas do pedido</h3>
-          <Badge variant="outline" className="text-xs">
-            {completedCount}/{totalCount}
-          </Badge>
         </div>
-        <span className="text-sm text-gray-600">{Math.round(progressPercentage)}% concluído</span>
+        <span className="text-sm text-gray-600">{completedCount} de {totalCount} concluídas</span>
       </div>
 
       <Progress value={progressPercentage} className="h-3" />
@@ -72,13 +69,13 @@ export function WorkflowProgressBar({ stages, compact = false }: WorkflowProgres
       <div className="relative pt-2">
         <div className="absolute left-0 right-0 top-7 h-0.5 bg-gray-200" />
 
-        <div className="relative flex items-start justify-between gap-2">
+        <div className="relative flex items-start justify-between gap-1 sm:gap-2">
           {sortedStages.map((stage, index) => {
             const isCurrentStage = stage.status === StageStatus.IN_PROGRESS || stage.status === StageStatus.PAUSED
             const isCompleted = stage.status === StageStatus.COMPLETED
 
             return (
-              <div key={stage.id} className="relative flex min-w-[80px] flex-1 flex-col items-center gap-2">
+              <div key={stage.id} className="relative flex min-w-0 flex-1 flex-col items-center gap-2">
                 {index > 0 && isCompleted && (
                   <div
                     className="absolute top-5 -z-10 h-0.5 w-full bg-green-500 right-1/2"
@@ -99,43 +96,20 @@ export function WorkflowProgressBar({ stages, compact = false }: WorkflowProgres
                 </div>
 
                 <div className="text-center">
-                  <p className={`line-clamp-2 text-xs font-medium ${
+                  <p className={`line-clamp-2 break-words text-[11px] font-medium sm:text-xs ${
                     isCurrentStage ? 'text-blue-700' : isCompleted ? 'text-green-700' : 'text-gray-600'
                   }`}>
                     {stage.stageName}
                   </p>
                   {isCurrentStage && (
                     <Badge variant="default" className="mt-1 bg-blue-600 px-2 py-0 text-xs">
-                      Atual
+                      Agora
                     </Badge>
                   )}
                 </div>
               </div>
             )
           })}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-4 border-t pt-2 text-xs text-gray-600">
-        <div className="flex items-center gap-1.5">
-          <CheckCircle2 className="h-4 w-4 text-green-600" />
-          <span>Concluída</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Clock className="h-4 w-4 text-blue-600" />
-          <span>Em andamento</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <PauseCircle className="h-4 w-4 text-amber-600" />
-          <span>Pausada</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Circle className="h-4 w-4 text-gray-300" />
-          <span>Pendente</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <XCircle className="h-4 w-4 text-red-600" />
-          <span>Falhada</span>
         </div>
       </div>
     </div>

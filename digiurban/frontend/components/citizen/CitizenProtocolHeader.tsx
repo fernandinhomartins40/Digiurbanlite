@@ -3,17 +3,9 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import {
-  ArrowLeft,
-  Upload,
-  MessageSquare,
-  XCircle,
-  Download,
-  CheckCircle,
-  Clock,
-  AlertCircle
-} from 'lucide-react'
+import { MessageSquare, XCircle, Download, Clock } from 'lucide-react'
 import { CitizenProtocolViewMode } from '@/lib/citizen-protocol-view-mode'
+import { citizenStatusInfo } from '@/lib/citizen-protocol-status'
 import { CancelProtocolDialog } from './CancelProtocolDialog'
 
 interface CitizenProtocolHeaderProps {
@@ -27,12 +19,9 @@ interface CitizenProtocolHeaderProps {
     id: string
     stageName: string
   }
-  citizenPendingsCount: number
   unreadMessagesCount: number
   hasGeneratedDocuments: boolean
   canCancel: boolean
-  onBack: () => void
-  onUploadDocuments?: () => void
   onViewMessages?: () => void
   onDownloadDocument?: () => void
   onRefresh: () => void
@@ -40,6 +29,7 @@ interface CitizenProtocolHeaderProps {
   expectedEndDate?: string | null
   isLate?: boolean
   slaPaused?: boolean
+  waitingCitizen?: boolean
   concludedAt?: string | null
 }
 
@@ -54,66 +44,21 @@ export function CitizenProtocolHeader({
   status,
   mode,
   currentStage,
-  citizenPendingsCount,
   unreadMessagesCount,
   hasGeneratedDocuments,
   canCancel,
-  onBack,
-  onUploadDocuments,
   onViewMessages,
   onDownloadDocument,
   onRefresh,
   expectedEndDate,
   isLate = false,
   slaPaused = false,
+  waitingCitizen = false,
   concludedAt
 }: CitizenProtocolHeaderProps) {
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
 
-  // Determinar badge de status
-  const getStatusBadge = () => {
-    switch (status) {
-      case 'VINCULADO':
-        return (
-          <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
-            <Clock className="h-3 w-3 mr-1" />
-            Recebido
-          </Badge>
-        )
-      case 'PENDENCIA':
-        return (
-          <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200">
-            <AlertCircle className="h-3 w-3 mr-1" />
-            Com Pendência
-          </Badge>
-        )
-      case 'PROGRESSO':
-      case 'ATUALIZACAO':
-      case 'EM_ANDAMENTO':
-        return (
-          <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200">
-            <AlertCircle className="h-3 w-3 mr-1" />
-            Em Andamento
-          </Badge>
-        )
-      case 'CONCLUIDO':
-        return (
-          <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
-            <CheckCircle className="h-3 w-3 mr-1" />
-            Concluído
-          </Badge>
-        )
-      case 'CANCELADO':
-        return (
-          <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">
-            <XCircle className="h-3 w-3 mr-1" />
-            Cancelado
-          </Badge>
-        )
-      default:
-        return <Badge variant="outline">{status}</Badge>
-    }
-  }
+  const situation = citizenStatusInfo(status, mode === CitizenProtocolViewMode.WAITING ? 1 : 0)
 
   const handleCancelSuccess = () => {
     setCancelDialogOpen(false)
@@ -122,34 +67,13 @@ export function CitizenProtocolHeader({
 
   return (
     <>
-      <div className="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-sm">
-        <div className="px-4 sm:px-6 py-4">
-          {/* Linha 1: Voltar + Título + Status */}
-          <div className="flex items-start justify-between gap-4 mb-4">
-            <div className="flex items-start gap-3 min-w-0 flex-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onBack}
-                className="shrink-0 mt-1"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </Button>
-              <div className="min-w-0 flex-1">
-                <h1 className="text-xl sm:text-2xl font-bold text-gray-900 truncate">
-                  {protocolNumber}
-                </h1>
-                <p className="text-sm text-gray-600 truncate mt-1">
-                  {serviceName}
-                </p>
-                <p className="text-xs text-gray-500 truncate mt-0.5">
-                  {departmentName}
-                </p>
-              </div>
-            </div>
-            <div className="shrink-0">
-              {getStatusBadge()}
-            </div>
+      <div className="space-y-3">
+          <div className="space-y-1">
+            <h1 className="break-words text-2xl font-bold text-gray-900">{serviceName}</h1>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-600">
+              <span className={situation.className}>{situation.label}</span>
+              <span>Pedido {protocolNumber}</span>
+            </p>
           </div>
 
           {/* Linha 2: onde está e quando sai — uma frase só (nunca o nome do servidor) */}
@@ -157,15 +81,18 @@ export function CitizenProtocolHeader({
             if (status === 'CANCELADO') return null
             if (status === 'CONCLUIDO') {
               return (
-                <p className="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm font-medium text-green-900">
+                <p className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm font-medium text-green-900">
                   Pedido concluído{concludedAt ? ` em ${brDate(concludedAt)}` : ''}.
                 </p>
               )
             }
-            const waitingYou = slaPaused || mode === CitizenProtocolViewMode.WAITING
+            // respondido, o prazo só volta quando a equipe conferir: não cobrar a pessoa de novo
+            const waitingYou = waitingCitizen || mode === CitizenProtocolViewMode.WAITING
             const where = `${departmentName} está com o seu pedido${currentStage ? `, na etapa “${currentStage.stageName}”` : ''}.`
             const when = waitingYou
               ? ' Falta uma resposta sua; o prazo volta a contar quando você responder.'
+              : slaPaused
+                ? ' O prazo está parado enquanto a equipe confere a sua resposta.'
               : isLate && expectedEndDate
                 ? ` Era para ficar pronto até ${brDate(expectedEndDate)} e está atrasado.`
                 : expectedEndDate
@@ -177,7 +104,7 @@ export function CitizenProtocolHeader({
                 ? 'border-red-200 bg-red-50 text-red-900'
                 : 'border-blue-200 bg-blue-50 text-blue-900'
             return (
-              <div className={`mb-4 flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center ${tone}`}>
+              <div className={`flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center ${tone}`}>
                 <p className="flex-1 text-sm font-medium">
                   <Clock className="mr-1.5 inline h-4 w-4 align-[-2px]" />
                   {where}
@@ -193,25 +120,8 @@ export function CitizenProtocolHeader({
             )
           })()}
 
-          {/* Linha 3: Ações do Cidadão */}
+          {/* Ações do cidadão */}
           <div className="flex flex-wrap gap-2">
-            {/* Enviar Documentos (se modo WAITING ou tem pendências) */}
-            {(mode === CitizenProtocolViewMode.WAITING || citizenPendingsCount > 0) && onUploadDocuments && (
-              <Button
-                size="sm"
-                onClick={onUploadDocuments}
-                className="bg-blue-600 hover:bg-blue-700"
-              >
-                <Upload className="h-4 w-4 mr-2" />
-                Enviar Documentos
-                {citizenPendingsCount > 0 && (
-                  <Badge variant="secondary" className="ml-2 bg-red-600 text-white">
-                    {citizenPendingsCount}
-                  </Badge>
-                )}
-              </Button>
-            )}
-
             {/* Mensagens */}
             {onViewMessages && (
               <Button
@@ -235,10 +145,9 @@ export function CitizenProtocolHeader({
                 size="sm"
                 variant="default"
                 onClick={onDownloadDocument}
-                className="bg-green-600 hover:bg-green-700"
               >
                 <Download className="h-4 w-4 mr-2" />
-                Baixar Documento
+                Baixar documento
               </Button>
             )}
 
@@ -251,11 +160,10 @@ export function CitizenProtocolHeader({
                 className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
               >
                 <XCircle className="h-4 w-4 mr-2" />
-                Cancelar
+                Cancelar pedido
               </Button>
             )}
           </div>
-        </div>
       </div>
 
       {/* Modal de Cancelamento */}

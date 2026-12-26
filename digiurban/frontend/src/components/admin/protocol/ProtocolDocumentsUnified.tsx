@@ -1,10 +1,9 @@
 'use client'
 
 import { ProtocolDocumentsTab } from './ProtocolDocumentsTab'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { AlertCircle, CheckCircle2, FileText, AlertTriangle, Clock } from 'lucide-react'
+import { AlertCircle, CheckCircle2, AlertTriangle, Clock } from 'lucide-react'
 import { ProtocolDocument, DocumentStatus } from '@/types/protocol-enhancements'
 import { matchProtocolDocumentLabel } from '@/lib/protocol-document-matching'
 
@@ -66,13 +65,6 @@ export function ProtocolDocumentsUnified({
   const rejectedRequiredDocs = stageDocumentStatus.filter((item) => item.state === 'rejected')
   const missingRequiredDocs = stageDocumentStatus.filter((item) => item.state === 'missing')
 
-  const totalDocuments = documents.length
-  const approvedDocuments = documents.filter((document) => document.status === DocumentStatus.APPROVED).length
-  const pendingDocuments = documents.filter(
-    (document) => document.status !== DocumentStatus.APPROVED && document.status !== DocumentStatus.REJECTED
-  ).length
-  const rejectedDocuments = documents.filter((document) => document.status === DocumentStatus.REJECTED).length
-
   const stageComplete =
     missingRequiredDocs.length === 0 &&
     awaitingReviewRequiredDocs.length === 0 &&
@@ -80,35 +72,6 @@ export function ProtocolDocumentsUnified({
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <FileText className="h-4 w-4" />
-            Resumo de documentos
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <div className="rounded-lg bg-gray-50 p-3 text-center">
-              <p className="text-2xl font-bold text-gray-900">{totalDocuments}</p>
-              <p className="mt-1 text-xs text-gray-600">Total</p>
-            </div>
-            <div className="rounded-lg bg-green-50 p-3 text-center">
-              <p className="text-2xl font-bold text-green-700">{approvedDocuments}</p>
-              <p className="mt-1 text-xs text-gray-600">Aprovados</p>
-            </div>
-            <div className="rounded-lg bg-yellow-50 p-3 text-center">
-              <p className="text-2xl font-bold text-yellow-700">{pendingDocuments}</p>
-              <p className="mt-1 text-xs text-gray-600">Pendentes</p>
-            </div>
-            <div className="rounded-lg bg-red-50 p-3 text-center">
-              <p className="text-2xl font-bold text-red-700">{rejectedDocuments}</p>
-              <p className="mt-1 text-xs text-gray-600">Rejeitados</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
       {requiredForCurrentStage.length > 0 && (
         <Alert
           variant={stageComplete ? 'default' : 'destructive'}
@@ -117,7 +80,7 @@ export function ProtocolDocumentsUnified({
           {stageComplete ? (
             <>
               <CheckCircle2 className="h-4 w-4 text-green-600" />
-              <AlertTitle className="text-green-900">Documentos da etapa atual: completos</AlertTitle>
+              <AlertTitle className="text-green-900">Documentos desta etapa: tudo certo</AlertTitle>
               <AlertDescription className="mt-2 space-y-2 text-green-800">
                 <p className="font-medium">
                   Todos os {requiredForCurrentStage.length} documentos obrigatórios desta etapa foram aprovados.
@@ -135,11 +98,11 @@ export function ProtocolDocumentsUnified({
           ) : (
             <>
               <AlertTriangle className="h-4 w-4 text-amber-600" />
-              <AlertTitle className="text-amber-900">Documentos obrigatórios da etapa atual</AlertTitle>
+              <AlertTitle className="text-amber-900">O que falta nesta etapa</AlertTitle>
               <AlertDescription className="mt-2 space-y-3 text-amber-800">
                 {missingRequiredDocs.length > 0 && (
                   <div>
-                    <p className="mb-2 font-medium">{missingRequiredDocs.length} documento(s) ainda não enviado(s):</p>
+                    <p className="mb-2 font-medium">{missingRequiredDocs.length} ainda não enviados:</p>
                     <div className="flex flex-wrap gap-2">
                       {missingRequiredDocs.map(({ requiredType }) => (
                         <Badge key={requiredType} variant="outline" className="border-amber-300 bg-amber-100 text-amber-800">
@@ -154,10 +117,10 @@ export function ProtocolDocumentsUnified({
                 {awaitingReviewRequiredDocs.length > 0 && (
                   <div className="border-t border-amber-200 pt-2">
                     <p className="mb-1 text-sm font-medium text-blue-800">
-                      Enviados aguardando aprovação ({awaitingReviewRequiredDocs.length}):
+                      Para você conferir ({awaitingReviewRequiredDocs.length}):
                     </p>
                     <div className="flex flex-wrap gap-2">
-                      {awaitingReviewRequiredDocs.map(({ requiredType, document }) => (
+                      {awaitingReviewRequiredDocs.map(({ requiredType }) => (
                         <Badge
                           key={requiredType}
                           variant="outline"
@@ -165,7 +128,6 @@ export function ProtocolDocumentsUnified({
                         >
                           <Clock className="mr-1 h-3 w-3" />
                           {requiredType}
-                          {document?.fileName ? ` - ${document.fileName}` : ''}
                         </Badge>
                       ))}
                     </div>
@@ -176,11 +138,10 @@ export function ProtocolDocumentsUnified({
                   <div className="border-t border-amber-200 pt-2">
                     <p className="mb-1 text-sm font-medium">Aprovados ({approvedRequiredDocs.length}):</p>
                     <div className="flex flex-wrap gap-2">
-                      {approvedRequiredDocs.map(({ requiredType, document }) => (
+                      {approvedRequiredDocs.map(({ requiredType }) => (
                         <Badge key={requiredType} variant="outline" className="border-green-300 bg-green-100 text-xs text-green-800">
                           <CheckCircle2 className="mr-1 h-3 w-3" />
                           {requiredType}
-                          {document?.fileName ? ` - ${document.fileName}` : ''}
                         </Badge>
                       ))}
                     </div>
@@ -190,7 +151,7 @@ export function ProtocolDocumentsUnified({
                 {rejectedRequiredDocs.length > 0 && (
                   <div className="border-t border-amber-200 pt-2">
                     <p className="mb-1 text-sm font-medium text-red-800">
-                      Rejeitados ({rejectedRequiredDocs.length}) - precisam ser reenviados:
+                      Recusados ({rejectedRequiredDocs.length}) - precisam ser reenviados:
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {rejectedRequiredDocs.map(({ requiredType }) => (
@@ -209,15 +170,6 @@ export function ProtocolDocumentsUnified({
       )}
 
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-semibold text-gray-900">Gerenciar documentos ({totalDocuments})</h3>
-          {requiredForCurrentStage.length > 0 && (
-            <Badge variant="outline" className="text-xs">
-              {requiredForCurrentStage.length} obrigatórios nesta etapa
-            </Badge>
-          )}
-        </div>
-
         <ProtocolDocumentsTab
           protocolId={protocolId}
           documents={documents}

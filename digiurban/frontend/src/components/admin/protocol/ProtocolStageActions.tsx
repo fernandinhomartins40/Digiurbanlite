@@ -190,7 +190,7 @@ export function ProtocolStageActions({
         <CardHeader>
           <CardTitle className="text-base sm:text-lg break-words">Ações da Etapa: {stageName}</CardTitle>
           <CardDescription className="text-xs sm:text-sm">
-            Aprove, rejeite ou crie pendências para esta etapa do workflow
+            Confira o pedido e diga se ele segue
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -208,7 +208,7 @@ export function ProtocolStageActions({
                   Validando...
                 </>
               ) : (
-                'Verificar Critérios de Aprovação'
+                'Conferir o que falta'
               )}
             </Button>
           )}
@@ -235,8 +235,8 @@ export function ProtocolStageActions({
                 )}
                 <span className="font-medium">
                   {validation.canProgress
-                    ? 'Todos os critérios foram atendidos'
-                    : 'Existem pendências para aprovar esta etapa'}
+                    ? 'Nada falta nesta etapa'
+                    : 'Ainda falta algo nesta etapa'}
                 </span>
               </div>
 
@@ -323,7 +323,7 @@ export function ProtocolStageActions({
                   disabled={isValidating || isExecutionBlocked}
                 >
                 <CheckCircle className="h-4 w-4 mr-2" />
-                Aprovar e Avançar
+                Aprovar e seguir
               </Button>
             )}
 
@@ -387,7 +387,7 @@ export function ProtocolStageActions({
             <DialogTitle>Aprovar Etapa: {stageName}</DialogTitle>
             <DialogDescription>
               {validation?.canProgress
-                ? 'Todos os critérios foram atendidos. Confirme a aprovação para avançar.'
+                ? 'Está tudo certo nesta etapa. Ao confirmar, o pedido segue para a próxima.'
                 : 'Atenção: Existem pendências. Tem certeza que deseja aprovar?'}
             </DialogDescription>
           </DialogHeader>
@@ -406,7 +406,7 @@ export function ProtocolStageActions({
 
             {validation && !validation.canProgress && (
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-md">
-                <p className="text-sm text-amber-900 font-medium mb-1">Impedimentos pendentes:</p>
+                <p className="text-sm text-amber-900 font-medium mb-1">Falta resolver:</p>
                 <ul className="list-disc list-inside space-y-1 text-xs text-amber-800">
                   {validation.blockers.map((blocker, i) => (
                     <li key={i}>{blocker}</li>

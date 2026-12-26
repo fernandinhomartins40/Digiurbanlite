@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -14,8 +14,6 @@ import {
   User,
   UserCircle,
   Bot,
-  Eye,
-  EyeOff,
   Paperclip,
 } from 'lucide-react'
 import {
@@ -39,6 +37,8 @@ interface ProtocolInteractionsTabProps {
   isServer?: boolean
 }
 
+const AUTHOR_LABEL: Record<string, string> = { CITIZEN: 'Cidadão', SERVER: 'Prefeitura', SYSTEM: 'Automático' }
+
 export function ProtocolInteractionsTab({
   protocolId,
   isServer = true,
@@ -49,7 +49,6 @@ export function ProtocolInteractionsTab({
   const [message, setMessage] = useState('')
   const [isInternal, setIsInternal] = useState(false)
   const [showInternal, setShowInternal] = useState(true)
-  const messagesEndRef = useRef<HTMLDivElement>(null)
   const { toast } = useToast()
 
   const loadInteractions = async () => {
@@ -59,7 +58,7 @@ export function ProtocolInteractionsTab({
       setInteractions(data)
     } catch (error) {
       toast({
-        title: 'Erro ao carregar interações',
+        title: 'Não foi possível abrir as mensagens',
         description:
           error instanceof Error ? error.message : 'Erro desconhecido',
         variant: 'destructive',
@@ -71,15 +70,7 @@ export function ProtocolInteractionsTab({
 
   useEffect(() => {
     loadInteractions()
-  }, [protocolId, showInternal])
-
-  useEffect(() => {
-    scrollToBottom()
-  }, [interactions])
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }
+  }, [protocolId])
 
   const handleSendMessage = async () => {
     if (!message.trim()) return
@@ -129,7 +120,7 @@ export function ProtocolInteractionsTab({
       await loadInteractions()
       toast({
         title: 'Marcado como lido',
-        description: 'Todas as interações foram marcadas como lidas',
+        description: 'Todas as mensagens foram marcadas como lidas',
       })
     } catch (error) {
       toast({
@@ -158,36 +149,37 @@ export function ProtocolInteractionsTab({
     const labels: Record<InteractionType, string> = {
       [InteractionType.COMMENT]: 'Comentário',
       [InteractionType.MESSAGE]: 'Mensagem',
-      [InteractionType.STATUS_CHANGE]: 'Mudança de Status',
-      [InteractionType.STATUS_CHANGED]: 'Status Alterado',
-      [InteractionType.ASSIGNMENT]: 'Atribuição',
-      [InteractionType.ASSIGNED]: 'Protocolo Atribuído',
-      [InteractionType.DOCUMENT_UPLOAD]: 'Upload de Documento',
-      [InteractionType.DOCUMENT_REQUEST]: 'Solicitação de Documento',
+      [InteractionType.STATUS_CHANGE]: 'Mudança de situação',
+      [InteractionType.STATUS_CHANGED]: 'Mudança de situação',
+      [InteractionType.ASSIGNMENT]: 'Novo responsável',
+      [InteractionType.ASSIGNED]: 'Novo responsável',
+      [InteractionType.DOCUMENT_UPLOAD]: 'Documento enviado',
+      [InteractionType.DOCUMENT_REQUEST]: 'Pedido de documento',
       [InteractionType.NOTIFICATION]: 'Notificação',
-      [InteractionType.PENDING_CREATED]: 'Pendência Criada',
-      [InteractionType.PENDING_RESOLVED]: 'Pendência Resolvida',
-      [InteractionType.INSPECTION_SCHEDULED]: 'Vistoria Agendada',
-      [InteractionType.INSPECTION_COMPLETED]: 'Vistoria Concluída',
+      [InteractionType.PENDING_CREATED]: 'Pedido à pessoa',
+      [InteractionType.PENDING_RESOLVED]: 'Resolvido',
+      [InteractionType.INSPECTION_SCHEDULED]: 'Vistoria marcada',
+      [InteractionType.INSPECTION_COMPLETED]: 'Vistoria feita',
       [InteractionType.APPROVAL]: 'Aprovação',
-      [InteractionType.REJECTION]: 'Rejeição',
+      [InteractionType.REJECTION]: 'Recusa',
       [InteractionType.CANCELLATION]: 'Cancelamento',
-      [InteractionType.NOTE]: 'Nota Interna',
-      [InteractionType.SYSTEM]: 'Sistema',
+      [InteractionType.NOTE]: 'Anotação',
+      [InteractionType.SYSTEM]: 'Automático',
     }
     return labels[type] || type
   }
 
+  const visible = showInternal ? interactions : interactions.filter((i) => !i.isInternal)
   const unreadCount = interactions.filter((i) => !i.isRead).length
 
   return (
     <div className="space-y-4">
       {/* Cabeçalho */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <MessageSquare className="h-5 w-5 text-muted-foreground" />
           <h3 className="text-lg font-semibold">
-            Interações {unreadCount > 0 && `(${unreadCount} não lidas)`}
+            Mensagens {unreadCount > 0 && `(${unreadCount} não lidas)`}
           </h3>
         </div>
         <div className="flex items-center gap-2">
@@ -198,24 +190,14 @@ export function ProtocolInteractionsTab({
                 checked={showInternal}
                 onCheckedChange={(checked) => setShowInternal(checked as boolean)}
               />
-              <Label htmlFor="show-internal" className="text-sm cursor-pointer">
-                {showInternal ? (
-                  <>
-                    <Eye className="inline h-3 w-3 mr-1" />
-                    Internas Visíveis
-                  </>
-                ) : (
-                  <>
-                    <EyeOff className="inline h-3 w-3 mr-1" />
-                    Internas Ocultas
-                  </>
-                )}
+              <Label htmlFor="show-internal" className="cursor-pointer text-sm">
+                Mostrar as internas
               </Label>
             </div>
           )}
           {unreadCount > 0 && (
             <Button size="sm" variant="outline" onClick={handleMarkAllAsRead}>
-              Marcar Todas como Lidas
+              Marcar todas como lidas
             </Button>
           )}
         </div>
@@ -226,22 +208,22 @@ export function ProtocolInteractionsTab({
         <CardContent className="p-4">
           {isLoading ? (
             <div className="text-center py-8 text-muted-foreground">
-              Carregando interações...
+              Carregando...
             </div>
-          ) : interactions.length === 0 ? (
+          ) : visible.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               <MessageSquare className="h-12 w-12 mx-auto mb-2 opacity-50" />
-              <p>Nenhuma interação registrada</p>
+              <p>Nenhuma mensagem ainda</p>
             </div>
           ) : (
             <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2">
-              {interactions.map((interaction) => (
+              {visible.map((interaction) => (
                 <div
                   key={interaction.id}
                   className={`p-4 rounded-lg border ${
                     interaction.authorType === 'SERVER'
-                      ? 'bg-blue-50 border-blue-200 ml-8'
-                      : 'bg-gray-50 border-gray-200 mr-8'
+                      ? 'bg-blue-50 border-blue-200 sm:ml-8'
+                      : 'bg-gray-50 border-gray-200 sm:mr-8'
                   } ${interaction.isInternal ? 'border-l-4 border-l-yellow-500' : ''} ${
                     !interaction.isRead ? 'ring-2 ring-blue-300' : ''
                   }`}
@@ -250,7 +232,7 @@ export function ProtocolInteractionsTab({
                   }
                 >
                   {/* Cabeçalho da Mensagem */}
-                  <div className="flex items-start justify-between mb-2">
+                  <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Avatar className="h-8 w-8">
                         <AvatarFallback className="text-xs">
@@ -272,7 +254,7 @@ export function ProtocolInteractionsTab({
                             className="text-xs"
                           >
                             {getInteractionIcon(interaction.authorType || 'user')}
-                            <span className="ml-1">{interaction.authorType || 'user'}</span>
+                            <span className="ml-1">{AUTHOR_LABEL[interaction.authorType || ''] || 'Pessoa'}</span>
                           </Badge>
                           {interaction.isInternal && (
                             <Badge variant="outline" className="bg-yellow-50 text-yellow-700 text-xs">
@@ -312,7 +294,6 @@ export function ProtocolInteractionsTab({
                   )}
                 </div>
               ))}
-              <div ref={messagesEndRef} />
             </div>
           )}
         </CardContent>
@@ -323,7 +304,7 @@ export function ProtocolInteractionsTab({
         <CardContent className="p-4">
           <div className="space-y-4">
             <Textarea
-              placeholder="Digite sua mensagem..."
+              placeholder="Escreva a mensagem"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               rows={4}
@@ -333,7 +314,7 @@ export function ProtocolInteractionsTab({
                 }
               }}
             />
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               {isServer && (
                 <div className="flex items-center gap-2">
                   <Checkbox
@@ -342,26 +323,18 @@ export function ProtocolInteractionsTab({
                     onCheckedChange={(checked) => setIsInternal(checked as boolean)}
                   />
                   <Label htmlFor="is-internal" className="text-sm cursor-pointer">
-                    Mensagem interna (visível apenas para servidores)
+                    Só para servidores (a pessoa não vê)
                   </Label>
                 </div>
               )}
               <div className="flex gap-2 ml-auto">
                 <Button
                   size="sm"
-                  variant="outline"
-                  disabled={isSending}
-                >
-                  <Paperclip className="h-4 w-4 mr-2" />
-                  Anexar
-                </Button>
-                <Button
-                  size="sm"
                   onClick={handleSendMessage}
                   disabled={!message.trim() || isSending}
                 >
                   <Send className="h-4 w-4 mr-2" />
-                  Enviar {isInternal && '(Interna)'}
+                  {isInternal ? 'Guardar anotação' : 'Enviar'}
                 </Button>
               </div>
             </div>

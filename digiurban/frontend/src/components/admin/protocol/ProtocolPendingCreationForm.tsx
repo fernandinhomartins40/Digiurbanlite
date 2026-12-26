@@ -3,7 +3,7 @@
 import { format } from 'date-fns'
 
 import { useEffect, useState } from 'react'
-import { AlertCircle, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -11,7 +11,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
 import { getFullApiUrl } from '@/lib/api-config'
 import { normalizeRequiredDocuments } from '@/lib/normalize-documents'
@@ -94,7 +93,6 @@ function buildDefaultDraft(protocolId: string, context?: PendingCreationContext 
   const missingDocuments = context?.validation?.missingDocuments || []
   const missingFields = context?.validation?.missingFormFields || []
   const sourceAction = context?.sourceAction || 'MANUAL'
-  const stageName = context?.stageName || 'etapa atual'
 
   let type = PendingType.DOCUMENT
   if (sourceAction === 'REQUEST_INFO') {
@@ -105,16 +103,16 @@ function buildDefaultDraft(protocolId: string, context?: PendingCreationContext 
 
   const title =
     sourceAction === 'REQUEST_INFO'
-      ? `Solicitar informações adicionais - ${stageName}`
+      ? 'Precisamos de mais informações'
       : type === PendingType.DOCUMENT
-        ? `Regularizar documentos - ${stageName}`
+        ? 'Enviar documentos que faltam'
         : missingFields.length > 0
-          ? `Complementar dados - ${stageName}`
-          : `Pendência da etapa - ${stageName}`
+          ? 'Completar informações do pedido'
+          : 'Precisamos de você'
 
   const descriptionParts = []
-  if (missingDocuments.length > 0) descriptionParts.push(`Documentos faltantes: ${missingDocuments.join(', ')}`)
-  if (missingFields.length > 0) descriptionParts.push(`Informações faltantes: ${missingFields.join(', ')}`)
+  if (missingDocuments.length > 0) descriptionParts.push(`Falta enviar: ${missingDocuments.join(', ')}`)
+  if (missingFields.length > 0) descriptionParts.push(`Falta informar: ${missingFields.join(', ')}`)
   if ((context?.validation?.blockers || []).length > 0) descriptionParts.push(`Motivo: ${context?.validation?.blockers?.join(' | ')}`)
 
   // texto do cartão de conferência, para a pessoa ler e ajustar antes de criar
@@ -123,7 +121,7 @@ function buildDefaultDraft(protocolId: string, context?: PendingCreationContext 
   return {
     type,
     title: ready?.title || title,
-    description: ready?.text || descriptionParts.join('\n') || `Pendência criada na etapa ${stageName}.`,
+    description: ready?.text || descriptionParts.join('\n') || '',
     dueDate: '',
     blocksProgress: true,
     documentKeys: [],
@@ -307,8 +305,9 @@ function mergeFieldOptions(
       key: existing?.key || `protocol:${field.id || key}`,
       id: field.id,
       fieldKey,
-      fieldLabel,
-      fieldType: field.fieldType || existing?.fieldType || 'text',
+      // o título do formulário ("Motivo da Poda") vale mais que o nome tirado do código ("Motivo Poda")
+      fieldLabel: existing?.fieldLabel || fieldLabel,
+      fieldType: (existing?.options?.length ? 'select' : field.fieldType) || existing?.fieldType || 'text',
       status: field.status,
       required: existing?.required ?? true,
       source: existing?.source || 'protocol',
@@ -328,15 +327,13 @@ function mergeFieldOptions(
     .sort((a, b) => Number(b.suggested) - Number(a.suggested) || Number(b.required) - Number(a.required) || a.fieldLabel.localeCompare(b.fieldLabel))
 }
 
-function getSourceBadgeLabel(source: ProtocolDocumentOption['source']) {
-  switch (source) {
-    case 'protocol':
-      return 'Já no protocolo'
-    case 'stage':
-      return 'Da etapa'
-    default:
-      return 'Do serviço'
-  }
+const DOCUMENT_STATUS: Record<string, string> = {
+  PENDING: 'Não enviado',
+  UPLOADED: 'Enviado',
+  UNDER_REVIEW: 'Enviado',
+  APPROVED: 'Aprovado',
+  REJECTED: 'Recusado',
+  EXPIRED: 'Vencido',
 }
 
 export function ProtocolPendingCreationForm({
@@ -384,8 +381,8 @@ export function ProtocolPendingCreationForm({
       } catch (error) {
         console.error('Erro ao carregar contexto de pendências:', error)
         toast({
-          title: 'Erro ao carregar contexto',
-          description: 'Não foi possível carregar documentos e dados do protocolo.',
+          title: 'Erro',
+          description: 'Não foi possível carregar os documentos e as perguntas deste pedido.',
           variant: 'destructive',
         })
       } finally {
@@ -490,7 +487,7 @@ export function ProtocolPendingCreationForm({
         label: field.fieldLabel,
         type: field.fieldType || 'text',
         required: field.required !== false,
-        description: field.description || draft.description.trim(),
+        description: field.description,
         placeholder: field.placeholder,
         options: field.options,
         source: field.source,
@@ -519,8 +516,8 @@ export function ProtocolPendingCreationForm({
   const handleCreate = async () => {
     if (!draft.title.trim() || !draft.description.trim()) {
       toast({
-        title: 'Campos obrigatórios',
-        description: 'Informe o título e a descrição da pendência.',
+        title: 'Falta escrever',
+        description: 'Preencha o assunto e a mensagem para a pessoa.',
         variant: 'destructive',
       })
       return
@@ -529,7 +526,7 @@ export function ProtocolPendingCreationForm({
     if (canSelectDocument && draft.documentKeys.length === 0) {
       toast({
         title: 'Selecione os documentos',
-        description: 'Escolha pelo menos um documento exigido pelo serviço para esta pendência.',
+        description: 'Marque pelo menos um documento.',
         variant: 'destructive',
       })
       return
@@ -538,7 +535,7 @@ export function ProtocolPendingCreationForm({
     if (canSelectField && draft.fieldKeys.length === 0 && !creationContext?.textOnly) {
       toast({
         title: 'Selecione os dados',
-        description: 'Escolha pelo menos um campo ou dado exigido pelo serviço para esta pendência.',
+        description: 'Marque pelo menos uma informação.',
         variant: 'destructive',
       })
       return
@@ -555,20 +552,20 @@ export function ProtocolPendingCreationForm({
 
       const payload = await response.json()
       if (!response.ok || payload?.success === false) {
-        throw new Error(payload?.error || 'Erro ao criar pendência')
+        throw new Error(payload?.error || 'Não foi possível enviar o pedido. Tente de novo.')
       }
 
       clearPendingDraft(protocolId)
       reportAskedCitizen(service?.id)
       toast({
-        title: 'Pendência criada',
-        description: 'A pendência foi criada com sucesso.',
+        title: 'Pedido enviado',
+        description: 'A pessoa foi avisada e responde pelo portal.',
       })
       onCreated?.()
     } catch (error) {
       toast({
         title: 'Erro',
-        description: error instanceof Error ? error.message : 'Erro ao criar pendência',
+        description: error instanceof Error ? error.message : 'Não foi possível enviar o pedido. Tente de novo.',
         variant: 'destructive',
       })
     } finally {
@@ -578,21 +575,9 @@ export function ProtocolPendingCreationForm({
 
   return (
     <div className="space-y-6">
-      {creationContext?.stageName && (
-        <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="mt-0.5 h-5 w-5 text-blue-700" />
-            <div className="space-y-1">
-              <p className="font-medium text-blue-950">Pendência vinculada à etapa</p>
-              <p className="text-sm text-blue-800">{creationContext.stageName}</p>
-            </div>
-          </div>
-        </div>
-      )}
-
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-2">
-          <Label>Tipo</Label>
+          <Label>O que você precisa</Label>
           <Select
             value={draft.type}
             onValueChange={(value) => setDraft((prev) => ({ ...prev, type: value as PendingType, documentKeys: [], fieldKeys: [] }))}
@@ -609,26 +594,26 @@ export function ProtocolPendingCreationForm({
         </div>
 
         <div className="space-y-2">
-          <Label>Prazo</Label>
+          <Label>Responder até (opcional)</Label>
           <Input type="date" min={format(new Date(), 'yyyy-MM-dd')} value={draft.dueDate} onChange={(e) => setDraft((prev) => ({ ...prev, dueDate: e.target.value }))} />
         </div>
       </div>
 
       <div className="space-y-2">
-        <Label>Título</Label>
+        <Label>Assunto</Label>
         <Input value={draft.title} onChange={(e) => setDraft((prev) => ({ ...prev, title: e.target.value }))} />
       </div>
 
       <div className="space-y-2">
-        <Label>Descrição</Label>
-        <Textarea value={draft.description} onChange={(e) => setDraft((prev) => ({ ...prev, description: e.target.value }))} rows={5} />
+        <Label>Mensagem para a pessoa</Label>
+        <Textarea value={draft.description} onChange={(e) => setDraft((prev) => ({ ...prev, description: e.target.value }))} rows={8} />
       </div>
 
       {canSelectDocument && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <Label>Documentos exigidos pela etapa e pelo serviço</Label>
-            <span className="text-xs text-muted-foreground">{draft.documentKeys.length} selecionado(s)</span>
+            <Label>Quais documentos</Label>
+            <span className="text-xs text-muted-foreground">{draft.documentKeys.length} {draft.documentKeys.length === 1 ? 'marcado' : 'marcados'}</span>
           </div>
           <ScrollArea className="h-72 rounded-md border">
             <div className="space-y-2 p-3">
@@ -638,17 +623,13 @@ export function ProtocolPendingCreationForm({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-foreground">{document.label}</span>
-                      {document.required && <Badge variant="outline" className="text-[11px]">Obrigatório</Badge>}
-                      {document.suggested && <Badge className="bg-blue-100 text-blue-700 text-[11px]">Sugerido</Badge>}
-                      <Badge variant="outline" className="text-[11px]">{getSourceBadgeLabel(document.source)}</Badge>
-                      {document.status && <Badge variant="outline" className="text-[11px]">{document.status}</Badge>}
+                      {document.status && <span className="text-xs text-muted-foreground">{DOCUMENT_STATUS[document.status] || ''}</span>}
                     </div>
-                    {document.fileName && <p className="text-xs text-muted-foreground">Arquivo atual: {document.fileName}</p>}
                   </div>
                 </label>
               ))}
               {!loadingContext && documents.length === 0 && (
-                <p className="text-sm text-muted-foreground">Nenhum documento disponível para seleção.</p>
+                <p className="text-sm text-muted-foreground">Este serviço não pede documentos.</p>
               )}
               {loadingContext && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -664,8 +645,8 @@ export function ProtocolPendingCreationForm({
       {canSelectField && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <Label>Dados ou campos exigidos pelo serviço</Label>
-            <span className="text-xs text-muted-foreground">{draft.fieldKeys.length} selecionado(s)</span>
+            <Label>Quais informações</Label>
+            <span className="text-xs text-muted-foreground">{draft.fieldKeys.length} {draft.fieldKeys.length === 1 ? 'marcada' : 'marcadas'}</span>
           </div>
           <ScrollArea className="h-80 rounded-md border">
             <div className="space-y-2 p-3">
@@ -675,23 +656,18 @@ export function ProtocolPendingCreationForm({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-foreground">{field.fieldLabel}</span>
-                      <Badge variant="outline" className="text-[11px]">{field.fieldType || 'text'}</Badge>
-                      {field.required && <Badge variant="outline" className="text-[11px]">Obrigatório</Badge>}
-                      {field.suggested && <Badge className="bg-blue-100 text-blue-700 text-[11px]">Sugerido</Badge>}
-                      <Badge variant="outline" className="text-[11px]">{field.source === 'protocol' ? 'Já no protocolo' : 'Do serviço'}</Badge>
                     </div>
-                    <p className="text-xs text-muted-foreground">Chave: {field.fieldKey}</p>
                     {field.description && <p className="text-xs text-muted-foreground">{field.description}</p>}
                   </div>
                 </label>
               ))}
               {!loadingContext && dataFields.length === 0 && (
-                <p className="text-sm text-muted-foreground">Nenhum campo disponível para seleção.</p>
+                <p className="text-sm text-muted-foreground">Este serviço não tem perguntas no formulário.</p>
               )}
               {loadingContext && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Carregando campos do serviço...
+                  Carregando...
                 </div>
               )}
             </div>
@@ -699,37 +675,19 @@ export function ProtocolPendingCreationForm({
         </div>
       )}
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <div className="flex items-center justify-between rounded-lg border px-3 py-3">
-          <div>
-            <p className="text-sm font-medium">Bloquear avanço do protocolo</p>
-            <p className="text-xs text-muted-foreground">Use quando a pendência impedir a etapa de continuar.</p>
-          </div>
-          <Button
-            type="button"
-            variant={draft.blocksProgress ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setDraft((prev) => ({ ...prev, blocksProgress: !prev.blocksProgress }))}
-          >
-            {draft.blocksProgress ? 'Bloqueando' : 'Sem bloqueio'}
-          </Button>
+      <details className="text-sm">
+        <summary className="cursor-pointer text-muted-foreground">Mais opções</summary>
+        <div className="mt-3 space-y-3">
+          <label className="flex cursor-pointer items-start gap-3">
+            <Checkbox checked={draft.blocksProgress} onCheckedChange={(checked) => setDraft((prev) => ({ ...prev, blocksProgress: checked === true }))} />
+            <span>O pedido só segue depois da resposta</span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-3">
+            <Checkbox checked={draft.requiresReview} onCheckedChange={(checked) => setDraft((prev) => ({ ...prev, requiresReview: checked === true }))} />
+            <span>A equipe confere a resposta antes de dar por resolvido</span>
+          </label>
         </div>
-
-        <div className="flex items-center justify-between rounded-lg border px-3 py-3">
-          <div>
-            <p className="text-sm font-medium">Exigir revisão da equipe</p>
-            <p className="text-xs text-muted-foreground">A resposta do cidadão ficará em análise antes da baixa final.</p>
-          </div>
-          <Button
-            type="button"
-            variant={draft.requiresReview ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setDraft((prev) => ({ ...prev, requiresReview: !prev.requiresReview }))}
-          >
-            {draft.requiresReview ? 'Com revisão' : 'Sem revisão'}
-          </Button>
-        </div>
-      </div>
+      </details>
 
       <div className="flex flex-col-reverse gap-3 border-t pt-6 sm:flex-row sm:justify-end">
         {onCancel && (
@@ -739,7 +697,7 @@ export function ProtocolPendingCreationForm({
         )}
         <Button type="button" onClick={handleCreate} disabled={submitting || loadingContext}>
           {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          Criar pendência
+          Enviar pedido à pessoa
         </Button>
       </div>
     </div>

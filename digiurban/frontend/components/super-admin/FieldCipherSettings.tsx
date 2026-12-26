@@ -19,6 +19,8 @@ interface Status {
   };
   counts: Record<'citizens' | 'people', { plain: number; sealed: number }>;
   running: 'SEAL' | 'OPEN' | null;
+  /** null = ainda não existe chave; false = a chave guardada não abre com o segredo atual do servidor */
+  keyReadable?: boolean | null;
 }
 
 const WARN_WRITE =
@@ -82,6 +84,12 @@ export default function FieldCipherSettings({ isAdmin }: { isAdmin: boolean }) {
           <Loader2 className="h-5 w-5 animate-spin text-gray-500" />
         ) : (
           <>
+            {status?.keyReadable === false && (
+              <p role="alert" className="flex items-start gap-2 rounded-lg border border-red-300 p-3 text-sm font-medium">
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                Os dados protegidos não estão abrindo: o JWT_SECRET do servidor não é o mesmo de quando a proteção foi ligada. Nada foi perdido. Volte o segredo antigo no servidor e não apague a cópia do banco.
+              </p>
+            )}
             <p className="flex items-start gap-2 rounded-lg border p-3 text-sm text-gray-600">
               <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
               Só ligue depois de guardar uma cópia do banco e o JWT_SECRET do servidor. Sem ele, os dados protegidos não abrem mais.

@@ -117,6 +117,7 @@ export function WysiwygTemplateEditor({ content, onChange, placeholder }: Wysiwy
   })
 
   const editor = useEditor({
+    immediatelyRender: false,
     extensions: [
       StarterKit.configure({
         codeBlock: false, // Desabilitar codeBlock padrão

@@ -34,7 +34,7 @@ export function CompactSLACard({ sla, onClick }: CompactSLACardProps) {
         <CardContent className="p-4">
           <div className="flex items-center gap-2 text-gray-500">
             <Clock className="h-4 w-4" />
-            <span className="text-sm">SLA não configurado</span>
+            <span className="text-sm">Sem prazo definido</span>
           </div>
         </CardContent>
       </Card>
@@ -91,7 +91,7 @@ export function CompactSLACard({ sla, onClick }: CompactSLACardProps) {
           {isNearDue && !isCompleted && !sla.isOverdue && (
             <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200 text-xs">
               <AlertTriangle className="h-3 w-3 mr-1" />
-              Próximo
+              Vence logo
             </Badge>
           )}
         </div>
@@ -105,7 +105,7 @@ export function CompactSLACard({ sla, onClick }: CompactSLACardProps) {
         {/* Informações */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-gray-600">Progresso</span>
+            <span className="text-gray-600">Tempo usado</span>
             <span className="font-medium text-gray-900">{Math.round(progress)}%</span>
           </div>
 

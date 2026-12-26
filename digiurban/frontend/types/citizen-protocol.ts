@@ -16,6 +16,7 @@ export interface CitizenProtocol {
     description?: string | null;
     estimatedDays?: number | null;
     category?: string | null;
+    formSchema?: any;
   };
   department: {
     id: string;

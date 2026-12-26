@@ -110,7 +110,11 @@ export function DocumentReadingInfo({ source, documentId, className }: { source:
           tone: 'warn',
         });
       } else {
-        lines.push({ text: `Parece ser: ${label}`, tone: reading.detectedKind === 'DESCONHECIDO' ? 'neutral' : 'ok' });
+        lines.push(
+          reading.detectedKind === 'DESCONHECIDO'
+            ? { text: 'Não deu para saber que documento é', tone: 'neutral' }
+            : { text: `Parece ser: ${label}`, tone: 'ok' }
+        );
       }
     }
     for (const line of [
@@ -127,6 +131,11 @@ export function DocumentReadingInfo({ source, documentId, className }: { source:
           : { text: 'Faixa de leitura da identidade (MRZ) com erro — confira o documento', tone: 'warn' }
       );
     }
+  }
+
+  // nada reconhecido: uma frase só, em vez de três linhas de "não encontrado"
+  if (lines.length > 1 && reading?.detectedKind === 'DESCONHECIDO' && lines.every((line) => line.tone === 'neutral')) {
+    lines.splice(0, lines.length, { text: 'Não deu para ler os dados desta foto', tone: 'neutral' });
   }
 
   return (

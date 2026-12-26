@@ -114,6 +114,8 @@ export default function SolicitarServicoPage() {
   const [uploadedFiles, setUploadedFiles] = useState<Record<string, File>>({});
   const [locationData, setLocationData] = useState<LocationData | null>(null);
   const [showLocation, setShowLocation] = useState(false);
+  /** o aparelho não achou o lugar: vale o endereço escrito, para ninguém ficar sem pedir */
+  const [locationSkipped, setLocationSkipped] = useState(false);
   // null = primeiro passo do serviço
   const [step, setStep] = useState<StepKey | null>(null);
   const [sent, setSent] = useState<{ id?: string; number?: string } | null>(null);
@@ -233,8 +235,7 @@ export default function SolicitarServicoPage() {
       // ✅ O pré-preenchimento será feito automaticamente pelo hook useFormPrefill
       // quando o service.formSchema.fields estiver disponível
     } catch (error) {
-      console.error('Erro ao carregar serviço:', error);
-      toast.error('Erro ao carregar serviço');
+      toast.error('Não foi possível abrir este serviço. Tente de novo.');
       router.push('/cidadao/servicos');
     } finally {
       setLoading(false);
@@ -252,7 +253,6 @@ export default function SolicitarServicoPage() {
     }));
     const photo = photoDocs.find((doc) => docIdOf(doc) === documentId);
     if (photo) void assist.readDocument(documentId, docNameOf(photo), file);
-    toast.success(`Arquivo "${file.name}" adicionado`);
   };
 
   // copia o arquivo aprovado de Meus documentos para este pedido (vai no envio como os demais)
@@ -277,7 +277,6 @@ export default function SolicitarServicoPage() {
       return newFiles;
     });
     assist.dropDocument(documentId);
-    toast.info('Arquivo removido');
   };
 
   const docsToSend: any[] = selectedProgram
@@ -291,20 +290,20 @@ export default function SolicitarServicoPage() {
   const otherDocs = docsToSend.filter((doc) => !photoDocs.includes(doc));
 
   /** primeira coisa que falta, e em que passo ela fica */
-  const firstProblem = (skipPhotos = false): { step: StepKey; message: string } | null => {
+  const firstProblem = (skipPhotos = false): { step: StepKey; message: string; at?: string } | null => {
     if (isProgramEnrollment && !selectedProgram) return { step: 'sobre', message: 'Escolha um programa' };
     const own = activeFormFields.some((field) => !field.id.toLowerCase().startsWith('citizen_'));
-    if (!extraText.trim() && !own) return { step: 'sobre', message: 'Conte o que você precisa' };
+    if (!extraText.trim() && !own) return { step: 'sobre', message: 'Conte o que você precisa', at: 'description' };
     for (const field of activeFormFields) {
       // na ajuda, os dados do cadastro são só mostrados: o servidor já os tem
       if (field.id.toLowerCase().startsWith('citizen_')) {
-        if (!assistOn && field.required && !customFormData[field.id]) return { step: 'sobre', message: `Falta preencher: ${field.label}` };
+        if (!assistOn && field.required && !customFormData[field.id]) return { step: 'sobre', message: `Falta preencher: ${field.label}`, at: field.id };
         continue;
       }
       const message = fieldProblem(field, customFormData[field.id]);
-      if (message) return { step: 'sobre', message };
+      if (message) return { step: 'sobre', message, at: field.id };
     }
-    if (requiresSpecificLocation && !locationData) return { step: 'local', message: 'Marque no mapa onde é' };
+    if (requiresSpecificLocation && !locationData && !locationSkipped) return { step: 'local', message: 'Marque no mapa onde é' };
     if (locationData && !locationData.confirmed && !locationData.isGPS) {
       return { step: requiresSpecificLocation ? 'local' : 'sobre', message: 'Toque no alfinete do mapa para confirmar o local' };
     }
@@ -312,9 +311,22 @@ export default function SolicitarServicoPage() {
       const required = typeof doc === 'string' || doc.required;
       const isPhoto = photoDocs.includes(doc);
       if (skipPhotos && isPhoto) continue;
-      if (required && !uploadedFiles[docIdOf(doc, index)]) return { step: isPhoto ? 'fotos' : 'documentos', message: `Falta o documento: ${docNameOf(doc)}` };
+      if (required && !uploadedFiles[docIdOf(doc, index)]) return { step: isPhoto ? 'fotos' : 'documentos', message: `Falta o documento: ${docNameOf(doc)}`, at: docIdOf(doc, index) };
     }
     return null;
+  };
+
+  /** Diz o que falta e leva até lá: o aviso sozinho deixava a pessoa procurando na página */
+  const showProblem = ({ step: where, message, at }: { step: StepKey; message: string; at?: string }) => {
+    setStep(where);
+    toast.error(message);
+    // espera o passo certo aparecer
+    window.setTimeout(() => {
+      const place = at && document.querySelector<HTMLElement>(`[data-ask="${CSS.escape(at)}"]`);
+      if (!place) return;
+      place.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      place.querySelector<HTMLElement>('input:not([type=file]), select, textarea')?.focus({ preventScroll: true });
+    }, 80);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -322,8 +334,7 @@ export default function SolicitarServicoPage() {
 
     const problem = firstProblem();
     if (problem) {
-      setStep(problem.step);
-      toast.error(problem.message);
+      showProblem(problem);
       return;
     }
 
@@ -480,15 +491,18 @@ export default function SolicitarServicoPage() {
   const stepIndex = Math.max(0, step ? steps.indexOf(step) : 0);
   const current = steps[stepIndex];
   const isLast = stepIndex === steps.length - 1;
+  const nextStep = () => {
+    setStep(steps[stepIndex + 1]);
+    window.scrollTo({ top: 0 });
+  };
   const goNext = () => {
     // as fotos podem ficar para depois: só o envio cobra
     const problem = firstProblem(true);
     if (problem && steps.indexOf(problem.step) <= stepIndex) {
-      toast.error(problem.message);
+      showProblem(problem);
       return;
     }
-    setStep(steps[stepIndex + 1]);
-    window.scrollTo({ top: 0 });
+    nextStep();
   };
   const answered = activeFormFields.filter((field) => !field.id.toLowerCase().startsWith('citizen_') && customFormData[field.id] !== undefined && customFormData[field.id] !== '' && customFormData[field.id] !== 0);
   const pendingPhotos = photoDocs.filter((doc) => typeof doc !== 'string' && doc.required && !uploadedFiles[docIdOf(doc)]);
@@ -505,7 +519,7 @@ export default function SolicitarServicoPage() {
       ? pickReusableDocument(doc, (DOCUMENT_CATALOG as Record<string, { name: string }>)[code]?.name, myDocuments)
       : null;
     return (
-      <div key={docId} className="space-y-2">
+      <div key={docId} data-ask={docId} className="space-y-2">
         <DocumentUpload
           documentConfig={normalizeDocumentConfig(doc)}
           value={uploadedFiles[docId] || null}
@@ -549,7 +563,7 @@ export default function SolicitarServicoPage() {
             <p className="mt-1 text-3xl font-bold tracking-wide text-gray-900">{sent.number || '—'}</p>
             {!!service.estimatedDays && (
               <p className="mt-3 text-sm text-gray-600">
-                A prefeitura tem até {service.estimatedDays} dia{service.estimatedDays > 1 ? 's' : ''} para responder.
+                A prefeitura tem até {service.estimatedDays} {service.estimatedDays > 1 ? 'dias úteis' : 'dia útil'} para responder.
               </p>
             )}
           </div>
@@ -586,7 +600,7 @@ export default function SolicitarServicoPage() {
           {!!service.estimatedDays && (
             <p className="inline-flex items-center gap-1.5 pt-1 text-sm text-gray-500">
               <Clock className="h-4 w-4" />
-              Prazo de até {service.estimatedDays} dia{service.estimatedDays > 1 ? 's' : ''}
+              Prazo de até {service.estimatedDays} {service.estimatedDays > 1 ? 'dias úteis' : 'dia útil'}
             </p>
           )}
         </div>
@@ -748,7 +762,7 @@ export default function SolicitarServicoPage() {
             )}
 
             {/* descrição: obrigatória só quando o serviço não tem perguntas próprias */}
-            <div className="space-y-1.5">
+            <div data-ask="description" className="space-y-1.5">
               <Label htmlFor="description">
                 {hasOwnQuestions ? 'Quer acrescentar algo? (opcional)' : 'Conte o que você precisa *'}
               </Label>
@@ -775,7 +789,7 @@ export default function SolicitarServicoPage() {
             {/* localização obrigatória: passo próprio */}
             {requiresSpecificLocation && (
               <div hidden={current !== 'local'}>
-                <LocationPicker value={locationData} onChange={setLocationData} required serviceName={service?.name} />
+                <LocationPicker value={locationData} onChange={setLocationData} required serviceName={service?.name} onSkip={() => { setLocationSkipped(true); nextStep(); }} />
               </div>
             )}
 
@@ -816,10 +830,10 @@ export default function SolicitarServicoPage() {
                     <dd className="mt-1 whitespace-pre-line text-gray-900">{extraText.trim()}</dd>
                   </div>
                 )}
-                {locationData && (
+                {(locationData || locationSkipped) && (
                   <div className="flex justify-between gap-4 px-4 py-2.5">
                     <dt className="text-gray-500">Local</dt>
-                    <dd className="font-medium text-gray-900">Marcado no mapa</dd>
+                    <dd className="font-medium text-gray-900">{locationData ? 'Marcado no mapa' : 'Sem marcação no mapa'}</dd>
                   </div>
                 )}
                 {Object.keys(uploadedFiles).length > 0 && (

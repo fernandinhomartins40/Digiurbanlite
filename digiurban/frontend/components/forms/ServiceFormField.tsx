@@ -27,7 +27,7 @@ export function ServiceFormField({ field, value, onChange, isPrefilled = false }
   const max = field.max;
 
   // Gerar hint do campo
-  const hint = getFieldHint({
+  const fullHint = getFieldHint({
     type: field.type,
     minLength,
     maxLength,
@@ -36,6 +36,9 @@ export function ServiceFormField({ field, value, onChange, isPrefilled = false }
     pattern: field.mask,
     placeholder: field.placeholder
   });
+
+  // o contador já mostra o limite, e dica igual ao título não ajuda
+  const hint = fullHint === field.label || /^(Máximo de \d+ caracteres|Entre \d+ e \d+ caracteres|Mínimo de \d+ caracteres|Valor mínimo: [01])$/.test(fullHint || '') ? null : fullHint;
 
   // Determinar se deve usar textarea
   const useTextarea = shouldUseTextarea(field.type, maxLength);
@@ -46,7 +49,7 @@ export function ServiceFormField({ field, value, onChange, isPrefilled = false }
     setTouched(true);
 
     if (field.required && !value) {
-      setError(`O campo "${field.label}" é obrigatório`);
+      setError(`Falta preencher: ${field.label}`);
       return;
     }
 
@@ -81,14 +84,14 @@ export function ServiceFormField({ field, value, onChange, isPrefilled = false }
   };
 
   return (
-    <div className="space-y-2">
+    <div data-ask={field.id} className="space-y-2">
       <Label htmlFor={field.id} className="flex items-center gap-2">
         {field.label}
         {field.required && <span className="text-red-500">*</span>}
         {isPrefilled && (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-green-50 text-green-700 text-xs rounded-full">
             <CheckCircle className="h-3 w-3" />
-            Auto-preenchido
+            Do seu cadastro
           </span>
         )}
       </Label>

@@ -31,9 +31,11 @@ interface LocationPickerProps {
   required?: boolean;
   serviceName?: string;
   autoCapture?: boolean; // Captura GPS automaticamente ao montar
+  /** sem GPS e sem endereço achado: a pessoa segue com o endereço que escreveu */
+  onSkip?: () => void;
 }
 
-export function LocationPicker({ value, onChange, required, serviceName, autoCapture = false }: LocationPickerProps) {
+export function LocationPicker({ value, onChange, required, serviceName, autoCapture = false, onSkip }: LocationPickerProps) {
   const [loading, setLoading] = useState(false);
   const [hasLocation, setHasLocation] = useState(!!value);
   const [error, setError] = useState<string | null>(null);
@@ -131,8 +133,8 @@ export function LocationPicker({ value, onChange, required, serviceName, autoCap
 
   const handleGetLocation = async () => {
     if (!navigator.geolocation) {
-      toast.error('Seu navegador não suporta geolocalização');
-      setError('Navegador não suporta geolocalização');
+      toast.error('Este aparelho não informa a localização');
+      setError('Este aparelho não informa a localização');
       return;
     }
 
@@ -162,14 +164,12 @@ export function LocationPicker({ value, onChange, required, serviceName, autoCap
         setLoading(false);
 
         if (address) {
-          toast.success(`📍 Localização GPS capturada: ${address}`);
+          toast.success(`Local marcado: ${address}`);
         } else {
-          toast.success('📍 Localização GPS capturada com sucesso!');
+          toast.success('Local marcado');
         }
       },
       (error) => {
-        console.warn('Erro com alta precisão, tentando modo rápido:', error);
-
         // Se falhar com alta precisão, tentar com baixa precisão (mais rápido)
         if (error.code === error.TIMEOUT) {
           navigator.geolocation.getCurrentPosition(
@@ -192,27 +192,25 @@ export function LocationPicker({ value, onChange, required, serviceName, autoCap
               setHasLocation(true);
               setLoading(false);
 
-              toast.success(`📍 Localização GPS capturada (modo rápido)${address ? `: ${address}` : '!'}`);
+              toast.success(address ? `Local marcado: ${address}` : 'Local marcado');
             },
             (error2) => {
               setLoading(false);
-              let errorMessage = 'Não foi possível obter sua localização';
+              let errorMessage = 'Não achamos onde você está.';
 
               switch (error2.code) {
                 case error2.PERMISSION_DENIED:
-                  errorMessage = 'Permissão negada. Por favor, habilite a localização no navegador.';
+                  errorMessage = 'O celular não liberou a sua localização. Libere nas configurações e tente de novo.';
                   break;
                 case error2.POSITION_UNAVAILABLE:
-                  errorMessage = 'Localização indisponível. Verifique se o GPS está ativado.';
+                  errorMessage = 'Não achamos onde você está. Veja se a localização do celular está ligada.';
                   break;
                 case error2.TIMEOUT:
-                  errorMessage = 'Não foi possível obter localização. Tente novamente ou digite o endereço manualmente.';
+                  errorMessage = 'Não achamos onde você está. Tente de novo.';
                   break;
               }
 
-              console.error('Erro ao obter localização (segunda tentativa):', error2);
               setError(errorMessage);
-              toast.error(errorMessage);
             },
             {
               enableHighAccuracy: false, // Modo rápido
@@ -222,22 +220,20 @@ export function LocationPicker({ value, onChange, required, serviceName, autoCap
           );
         } else {
           setLoading(false);
-          let errorMessage = 'Não foi possível obter sua localização';
+          let errorMessage = 'Não achamos onde você está.';
 
           switch (error.code) {
             case error.PERMISSION_DENIED:
-              errorMessage = 'Permissão negada. Por favor, habilite a localização no navegador.';
+              errorMessage = 'O celular não liberou a sua localização. Libere nas configurações e tente de novo.';
               break;
             case error.POSITION_UNAVAILABLE:
-              errorMessage = 'Localização indisponível. Verifique se o GPS está ativado.';
+              errorMessage = 'Não achamos onde você está. Veja se a localização do celular está ligada.';
               break;
             default:
-              errorMessage = 'Erro ao obter localização. Tente novamente.';
+              errorMessage = 'Não achamos onde você está. Tente de novo.';
           }
 
-          console.error('Erro ao obter localização:', error);
           setError(errorMessage);
-          toast.error(errorMessage);
         }
       },
       {
@@ -263,12 +259,11 @@ export function LocationPicker({ value, onChange, required, serviceName, autoCap
         onChange({ latitude: data.suggestion.latitude, longitude: data.suggestion.longitude, address: data.address, confirmed: false, fromHome: true });
         toast.info('Confira no mapa e toque no alfinete para confirmar.');
       } else {
-        throw new Error(data.address ? 'Não achamos seu endereço no mapa. Use sua localização atual.' : 'Seu cadastro não tem endereço.');
+        throw new Error(data.address ? 'Não achamos o endereço do seu cadastro no mapa.' : 'Seu cadastro não tem endereço.');
       }
       setHasLocation(true);
     } catch (err: any) {
       setError(err.message);
-      toast.error(err.message);
     } finally {
       setHomeLoading(false);
     }
@@ -307,10 +302,11 @@ export function LocationPicker({ value, onChange, required, serviceName, autoCap
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <label className="text-sm font-medium text-gray-900">
-          Localização do Problema {required && <span className="text-red-500">*</span>}
-        </label>
+      <div className="space-y-1">
+        <p className="text-sm font-medium text-gray-900">
+          Onde é? {required && <span className="text-red-500">*</span>}
+        </p>
+        {!hasLocation && <p className="text-sm text-gray-600">Marque o lugar para a equipe chegar no ponto certo.</p>}
       </div>
 
       {!hasLocation ? (
@@ -325,38 +321,32 @@ export function LocationPicker({ value, onChange, required, serviceName, autoCap
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Obtendo sua localização...
+                Procurando onde você está...
               </>
             ) : (
               <>
                 <MapPin className="h-4 w-4 mr-2" />
-                Usar Minha Localização Atual
+                Estou no local agora
               </>
             )}
           </Button>
 
           <Button type="button" variant="outline" onClick={handleUseHome} disabled={homeLoading || loading} className="w-full">
             {homeLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Home className="h-4 w-4 mr-2" />}
-            Usar o endereço do meu cadastro
+            É no endereço do meu cadastro
           </Button>
 
           {error && (
             <div className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-lg">
               <AlertCircle className="h-4 w-4 text-red-600 flex-shrink-0 mt-0.5" />
-              <p className="text-xs text-red-800">{error}</p>
+              <p role="alert" className="text-sm text-red-800">{error}</p>
             </div>
           )}
 
-          {required && (
-            <div className="flex items-start gap-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-              <AlertCircle className="h-4 w-4 text-blue-600 flex-shrink-0 mt-0.5" />
-              <div className="text-xs text-blue-800">
-                <p className="font-medium mb-1">Este serviço requer localização GPS específica</p>
-                <p>
-                  Use o botão acima para capturar sua localização exata via GPS. Isso garante que a equipe chegue no local correto, incluindo o número da casa.
-                </p>
-              </div>
-            </div>
+          {error && onSkip && (
+            <Button type="button" variant="outline" onClick={onSkip} className="h-auto min-h-10 w-full whitespace-normal">
+              Continuar sem marcar no mapa
+            </Button>
           )}
         </div>
       ) : (
@@ -367,22 +357,12 @@ export function LocationPicker({ value, onChange, required, serviceName, autoCap
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-medium text-green-900">
-                    Localização definida
+                    {value?.confirmed || value?.isGPS ? 'Local marcado' : 'Falta confirmar o local'}
                   </p>
-                  {value?.isGPS && (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
-                      GPS
-                    </span>
-                  )}
                 </div>
                 {value?.address && (
                   <p className="text-xs text-green-700 mt-1 line-clamp-2">
-                    📍 {value.address}
-                  </p>
-                )}
-                {value && (
-                  <p className="text-xs text-green-600 mt-0.5 font-mono">
-                    {value.latitude.toFixed(6)}, {value.longitude.toFixed(6)}
+                    {value.address}
                   </p>
                 )}
               </div>
@@ -391,6 +371,7 @@ export function LocationPicker({ value, onChange, required, serviceName, autoCap
               type="button"
               variant="ghost"
               size="sm"
+              aria-label="Tirar este local"
               onClick={handleRemoveLocation}
               className="text-red-600 hover:text-red-800 hover:bg-red-100 flex-shrink-0"
             >
@@ -406,11 +387,6 @@ export function LocationPicker({ value, onChange, required, serviceName, autoCap
             />
           )}
 
-          {value && !value.confirmed ? (
-            <p className="text-xs font-medium text-amber-700">Toque no alfinete para confirmar o local (ou arraste até o lugar certo).</p>
-          ) : (
-            <p className="text-xs text-gray-600">💡 Local confirmado garante que a equipe chegue no endereço e número certos.</p>
-          )}
         </div>
       )}
 

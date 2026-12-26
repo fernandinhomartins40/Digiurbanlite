@@ -20,15 +20,14 @@ const TextareaWithCounter = React.forwardRef<HTMLTextAreaElement, TextareaWithCo
     };
 
     React.useEffect(() => {
-      if (props.value) {
-        setLength(String(props.value).length);
-      }
+      if (props.value !== undefined) setLength(String(props.value ?? '').length);
     }, [props.value]);
 
-    const showCounterElement = showCounter && (maxLength || minLength);
     const isNearLimit = maxLength && length >= maxLength * 0.8;
     const isAtLimit = maxLength && length >= maxLength;
     const isBelowMin = minLength && length > 0 && length < minLength;
+    // só perto do limite ou abaixo do mínimo: antes disso o número não ajuda ninguém
+    const showCounterElement = showCounter && (isNearLimit || isBelowMin);
 
     return (
       <div className="relative">

@@ -317,7 +317,7 @@ export function FamilyExportButton({ head, members, stats }: FamilyExportButtonP
         ` : ''}
 
         <div class="footer">
-          <p>DigiUrban - Sistema de Gestão Municipal</p>
+          <p>Digiurban - Sistema de Gestão Municipal</p>
           <p>Este documento é válido apenas para fins informativos</p>
         </div>
       </body>

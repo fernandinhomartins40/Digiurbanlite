@@ -35,7 +35,7 @@ function Line({ label, value, note }: { label: string; value: string; note?: str
 export function CounterReview(props: CounterReviewProps) {
   const { states, sending, error } = props
   const own = states.filter((state) => !state.field.personal)
-  const filled = own.filter((state) => !isEmpty(state.value))
+  const filled = own.filter((state) => !isEmpty(state.value) && showValue(state.value).trim() !== props.description)
   const blank = own.filter((state) => isEmpty(state.value)).map((state) => state.field.title)
   const personal = states.filter((state) => state.field.personal && !isEmpty(state.value))
 

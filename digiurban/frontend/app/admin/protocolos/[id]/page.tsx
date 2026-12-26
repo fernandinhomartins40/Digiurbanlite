@@ -11,7 +11,6 @@ import { Card } from '@/components/ui/card'
 import { getProtocolViewMode, ProtocolViewMode } from '@/lib/protocol-view-mode'
 
 // Views especializadas por modo
-import { CompletingProtocolView } from '@/src/components/admin/protocol/CompletingProtocolView'
 import { ArchivedProtocolView } from '@/src/components/admin/protocol/ArchivedProtocolView'
 
 // Componentes para modo ACTIVE
@@ -292,37 +291,6 @@ export default function ProtocolDetailPage() {
   }
 
   // ==========================================
-  // MODO: COMPLETING (Última etapa - finalização)
-  // ==========================================
-  if (mode === ProtocolViewMode.COMPLETING) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <ProtocolHeader
-          protocolId={protocolId}
-          protocolNumber={protocol.number || protocol.protocolNumber}
-          serviceName={protocol.service?.name || protocol.title}
-          status={protocol.status}
-          citizenName={protocol.citizen?.name}
-          currentStage={currentStage}
-          onActionComplete={loadProtocolData}
-          onBack={() => router.push('/admin/protocolos')}
-          onCreatePendingRequest={handleCreatePendingRequest}
-        />
-
-        <div className="container mx-auto px-4 sm:px-6 py-6 max-w-7xl">
-          <CompletingProtocolView
-            protocol={protocol}
-            stages={stages}
-            documents={documents}
-            formData={protocol.customData || {}}
-            onComplete={loadProtocolData}
-          />
-        </div>
-      </div>
-    )
-  }
-
-  // ==========================================
   // MODO: ARCHIVED (Protocolo concluído/cancelado)
   // ==========================================
   if (mode === ProtocolViewMode.ARCHIVED) {
@@ -357,7 +325,7 @@ export default function ProtocolDetailPage() {
   }
 
   // ==========================================
-  // MODO: ACTIVE (Workflow em progresso - abas contextuais)
+  // MODO: ACTIVE e COMPLETING (pedido em andamento, também na última etapa)
   // ==========================================
   const openPendings = pendings.filter(p => ['OPEN', 'IN_PROGRESS', 'UNDER_REVIEW'].includes(p.status))
   const unreadMessages = interactions.filter(i => !i.isRead).length
@@ -395,6 +363,11 @@ export default function ProtocolDetailPage() {
         onBack={() => router.push('/admin/protocolos')}
         onAssignAction={handleAssignAction}
         onRealignWorkflow={handleRealignWorkflow}
+        stageCheck={validation}
+        onOpenTab={(tab) => {
+          setActiveTab(tab)
+          document.getElementById('assuntos-do-pedido')?.scrollIntoView({ behavior: 'smooth' })
+        }}
         onCreatePendingRequest={handleCreatePendingRequest}
       />
 
@@ -422,7 +395,7 @@ export default function ProtocolDetailPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Área de Conteúdo Principal (3/4) */}
-          <div className="lg:col-span-3">
+          <div id="assuntos-do-pedido" className="scroll-mt-44 lg:col-span-3">
             {/* Abas Dinâmicas Contextuais */}
             <DynamicProtocolTabs
               activeTab={activeTab}
@@ -488,6 +461,7 @@ export default function ProtocolDetailPage() {
                   <ProtocolDataTab
                     protocolId={protocolId}
                     formData={protocol.customData || {}}
+                    formSchema={protocol.service?.formSchema}
                     metadata={protocol.metadata}
                     onRefresh={loadProtocolData}
                   />

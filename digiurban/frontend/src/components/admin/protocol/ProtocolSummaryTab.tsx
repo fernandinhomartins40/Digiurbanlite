@@ -1,13 +1,9 @@
 'use client'
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import {
   User,
-  Calendar,
   FileText,
-  Building,
-  Hash,
   MapPin,
   Phone,
   Mail,
@@ -17,6 +13,8 @@ import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { CitizenLinksDisplay } from '@/components/protocol/CitizenLinksDisplay'
 import type { ProtocolPending, ProtocolStage } from '@/types/protocol-enhancements'
+import { formatValue } from '@/components/ui/modern-masked-input'
+import { protocolAnswers } from '@/lib/protocol-answers'
 import { ProtocolStageHistorySection } from './ProtocolStageHistorySection'
 
 interface AddressObject {
@@ -33,7 +31,8 @@ interface AddressObject {
 interface ProtocolSummaryTabProps {
   protocol: {
     id: string
-    protocolNumber: string
+    description?: string | null
+    customData?: Record<string, unknown> | null
     status: string
     createdAt: Date | string
     updatedAt: Date | string
@@ -51,18 +50,12 @@ interface ProtocolSummaryTabProps {
       id: string
       name: string
       description?: string
+      formSchema?: unknown
       department?: {
         id: string
         name: string
       }
     }
-    assignedTo?: {
-      id: string
-      name: string
-      email: string
-    }
-    moduleType?: string
-    metadata?: Record<string, unknown>
   }
   stages: ProtocolStage[]
   pendings: ProtocolPending[]
@@ -89,31 +82,21 @@ export function ProtocolSummaryTab({ protocol, stages, pendings, citizenLinks, o
     const parts = []
     if (address.logradouro) parts.push(address.logradouro)
     if (address.numero) parts.push(address.numero)
-    if (address.bairro) parts.push(`- ${address.bairro}`)
-    if (address.complemento) parts.push(`(${address.complemento})`)
+    if (address.complemento) parts.push(address.complemento)
+    if (address.bairro) parts.push(address.bairro)
 
-    const line1 = parts.join(' ')
+    const line1 = parts.join(', ')
     const line2Parts = []
     if (address.cidade) line2Parts.push(address.cidade)
     if (address.uf) line2Parts.push(address.uf)
-    if (address.cep) line2Parts.push(`CEP: ${address.cep}`)
+    if (address.cep) line2Parts.push(`CEP ${formatValue(address.cep, 'cep')}`)
 
     return line1 + (line2Parts.length > 0 ? `\n${line2Parts.join(' - ')}` : '')
   }
 
-  const getStatusLabel = (status: string) => {
-    const statusMap: Record<string, { label: string; className: string }> = {
-      VINCULADO: { label: 'Vinculado', className: 'bg-blue-50 text-blue-700' },
-      PROGRESSO: { label: 'Em Progresso', className: 'bg-yellow-50 text-yellow-700' },
-      CONCLUIDO: { label: 'Concluído', className: 'bg-green-50 text-green-700' },
-      PENDENCIA: { label: 'Pendente', className: 'bg-orange-50 text-orange-700' },
-      CANCELADO: { label: 'Cancelado', className: 'bg-red-50 text-red-700' },
-      ATUALIZACAO: { label: 'Atualização', className: 'bg-purple-50 text-purple-700' },
-    }
-    return statusMap[status] || { label: status, className: 'bg-gray-50 text-gray-700' }
-  }
-
-  const statusInfo = getStatusLabel(protocol.status)
+  const answers = protocolAnswers(protocol.service?.formSchema, protocol.customData)
+  const ownText = protocol.description && protocol.description !== `Pedido de ${protocol.service?.name}` &&
+    !answers.some((answer) => answer.value === protocol.description?.trim()) ? protocol.description : ''
 
   return (
     <div className="space-y-4">
@@ -121,96 +104,34 @@ export function ProtocolSummaryTab({ protocol, stages, pendings, citizenLinks, o
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <FileText className="h-4 w-4" />
-            Informações do Protocolo
+            O que a pessoa pediu
           </CardTitle>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <div className="mb-1 flex items-center gap-2">
-              <Hash className="h-4 w-4 text-gray-500" />
-              <p className="text-xs text-gray-600">Número do Protocolo</p>
-            </div>
-            <p className="text-sm font-medium text-gray-900">{protocol.protocolNumber}</p>
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center gap-2">
-              <Badge variant="outline" className={statusInfo.className}>{statusInfo.label}</Badge>
-            </div>
-            <p className="text-xs text-gray-600">Status atual</p>
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-gray-500" />
-              <p className="text-xs text-gray-600">Data de criação</p>
-            </div>
-            <p className="text-sm font-medium text-gray-900">{formatDate(protocol.createdAt)}</p>
-          </div>
-
-          <div>
-            <div className="mb-1 flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-gray-500" />
-              <p className="text-xs text-gray-600">Última atualização</p>
-            </div>
-            <p className="text-sm font-medium text-gray-900">{formatDate(protocol.updatedAt)}</p>
-          </div>
-
-          {protocol.assignedTo && (
-            <div className="sm:col-span-2">
-              <div className="mb-1 flex items-center gap-2">
-                <User className="h-4 w-4 text-gray-500" />
-                <p className="text-xs text-gray-600">Responsável pelo atendimento</p>
-              </div>
-              <p className="text-sm font-medium text-gray-900">{protocol.assignedTo.name}</p>
-              <p className="text-xs text-gray-600">{protocol.assignedTo.email}</p>
-            </div>
+        <CardContent className="space-y-4">
+          {answers.length > 0 || ownText ? (
+            <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {answers.map((answer) => (
+                <div key={answer.key} className={answer.value.length > 80 ? 'sm:col-span-2' : ''}>
+                  <dt className="mb-1 text-xs text-gray-600">{answer.label}</dt>
+                  <dd className="whitespace-pre-line break-words text-sm text-gray-900">{answer.value}</dd>
+                </div>
+              ))}
+              {ownText && (
+                <div className="sm:col-span-2">
+                  <dt className="mb-1 text-xs text-gray-600">Descrição</dt>
+                  <dd className="whitespace-pre-line break-words text-sm text-gray-900">{ownText}</dd>
+                </div>
+              )}
+            </dl>
+          ) : (
+            <p className="text-sm text-gray-600">Este pedido não tem respostas de formulário.</p>
           )}
+
+          <p className="border-t pt-3 text-xs text-gray-600">
+            Pedido em {formatDate(protocol.createdAt)}. Última novidade em {formatDate(protocol.updatedAt)}.
+          </p>
         </CardContent>
       </Card>
-
-      {protocol.service && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Building className="h-4 w-4" />
-              Serviço solicitado
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div>
-              <p className="mb-1 text-xs text-gray-600">Nome do serviço</p>
-              <p className="text-sm font-medium text-gray-900">{protocol.service.name}</p>
-            </div>
-
-            {protocol.service.description && (
-              <div>
-                <p className="mb-1 text-xs text-gray-600">Descrição</p>
-                <p className="text-sm text-gray-700">{protocol.service.description}</p>
-              </div>
-            )}
-
-            {protocol.service.department && (
-              <div>
-                <p className="mb-1 text-xs text-gray-600">Departamento</p>
-                <Badge variant="outline" className="text-xs">
-                  <Building className="mr-1 h-3 w-3" />
-                  {protocol.service.department.name}
-                </Badge>
-              </div>
-            )}
-
-            {protocol.moduleType && (
-              <div>
-                <p className="mb-1 text-xs text-gray-600">Tipo de módulo</p>
-                <Badge variant="outline" className="bg-blue-50 text-xs text-blue-700">
-                  {protocol.moduleType}
-                </Badge>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
 
       {protocol.citizen && (
         <Card>
@@ -229,7 +150,7 @@ export function ProtocolSummaryTab({ protocol, stages, pendings, citizenLinks, o
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <p className="mb-1 text-xs text-gray-600">CPF</p>
-                <p className="text-sm text-gray-900">{protocol.citizen.cpf}</p>
+                <p className="text-sm text-gray-900">{formatValue(protocol.citizen.cpf, 'cpf')}</p>
               </div>
 
               {protocol.citizen.email && (
@@ -293,7 +214,7 @@ export function ProtocolSummaryTab({ protocol, stages, pendings, citizenLinks, o
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <FileText className="h-4 w-4" />
-            Histórico por etapa até o estágio atual
+            O que foi feito em cada etapa
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -302,30 +223,11 @@ export function ProtocolSummaryTab({ protocol, stages, pendings, citizenLinks, o
             serviceId={protocol.service?.id}
             stages={stages}
             pendings={pendings}
+            closed={['CONCLUIDO', 'CANCELADO'].includes(protocol.status)}
             onRefresh={onRefresh}
           />
         </CardContent>
       </Card>
-
-      {protocol.metadata && Object.keys(protocol.metadata).length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Informações adicionais</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {Object.entries(protocol.metadata).map(([key, value]) => (
-                <div key={key} className="flex items-start justify-between gap-4 border-b py-2 last:border-b-0">
-                  <p className="text-xs font-medium text-gray-600">{key}</p>
-                  <p className="break-words text-right text-sm text-gray-900">
-                    {typeof value === 'object' ? JSON.stringify(value) : String(value)}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
     </div>
   )
 }

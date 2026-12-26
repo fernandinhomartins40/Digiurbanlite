@@ -191,7 +191,7 @@ export default function ServicosPage() {
             <div className="flex items-center gap-2 text-xs text-gray-500">
               <div className="flex items-center gap-1">
                 <Clock className="h-3 w-3" />
-                <span>{service.estimatedDays ? `${service.estimatedDays}d` : '-'}</span>
+                <span>{service.estimatedDays ? `${service.estimatedDays} dia${service.estimatedDays === 1 ? '' : 's'}` : 'Prazo não informado'}</span>
               </div>
               {service.requiredDocuments && Array.isArray(service.requiredDocuments) && service.requiredDocuments.length > 0 && (
                 <div className="flex items-center gap-1">

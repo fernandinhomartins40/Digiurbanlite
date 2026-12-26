@@ -43,6 +43,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { PendingCreationContext, savePendingDraft } from './protocol-pending-context'
 import { protocolSense } from '@/lib/senses'
+import { stageTodo } from '@/lib/stage-todo'
 import { ReadinessCard } from '@/components/admin/readiness/ReadinessCard'
 import { BlanksNotice, ReplyTextPicker } from '@/components/admin/readiness/ReplyTextPicker'
 import { CitizenAsk, isStageNextStep, openBlanks, readinessKey, useReadinessCard } from '@/components/admin/readiness/readiness'
@@ -74,6 +75,10 @@ interface ProtocolHeaderProps {
   onAssignAction?: (action: 'assign' | 'delegate' | 'forward' | 'team') => void
   onRealignWorkflow?: () => void
   onCreatePendingRequest?: (context: PendingCreationContext) => void
+  /** abre a aba do pedido onde o próximo passo é feito */
+  onOpenTab?: (tab: string) => void
+  /** o que ainda falta para concluir a etapa */
+  stageCheck?: Parameters<typeof stageTodo>[0]
 }
 
 export function ProtocolHeader({
@@ -88,7 +93,9 @@ export function ProtocolHeader({
   onBack,
   onAssignAction,
   onRealignWorkflow,
-  onCreatePendingRequest
+  onCreatePendingRequest,
+  onOpenTab,
+  stageCheck
 }: ProtocolHeaderProps) {
   const { apiRequest } = useAdminAuth()
   const { toast } = useToast()
@@ -102,7 +109,9 @@ export function ProtocolHeader({
   const [message, setMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const stageType = currentStage?.metadata?.stageType
-  const approveActionLabel = currentStage?.metadata?.actionLabels?.APPROVE || 'Aprovar'
+  const approveLabel = currentStage?.metadata?.actionLabels?.APPROVE || 'Aprovar'
+  // na recepção o botão termina a etapa; "Iniciar protocolo" não dizia isso
+  const approveActionLabel = approveLabel === 'Iniciar protocolo' ? 'Concluir etapa' : approveLabel
   const createPendingActionLabel = currentStage?.metadata?.actionLabels?.CREATE_PENDING || 'Criar Pendência'
   const requestInfoActionLabel = currentStage?.metadata?.actionLabels?.REQUEST_INFO || 'Solicitar informações'
   const isConclusionStage = stageType === 'CONCLUSION'
@@ -112,6 +121,9 @@ export function ProtocolHeader({
   const readinessCard = useReadinessCard(protocolId)
   const card = isClosed ? null : readinessCard
   useDecisionMetric(protocolId, status)
+  // "Concluir a etapa" só é o próximo passo quando nada impede; antes o botão dava erro
+  const todo = isClosed || (card?.nextStep && card.nextStep.code !== 'ADVANCE_STAGE') ? null : stageTodo(stageCheck)
+  const blockedTodo = stageTodo(validation)
 
   // toda ação da tela recarrega o pedido e entrega uma etapa nova: refaz a conferência junto
   const firstLoad = useRef(true)
@@ -164,8 +176,8 @@ export function ProtocolHeader({
 
       if (response.success) {
         toast({
-          title: 'Etapa aprovada',
-          description: 'A etapa foi aprovada e o protocolo avançou para a próxima etapa.'
+          title: 'Etapa concluída',
+          description: 'O pedido seguiu para a próxima etapa.'
         })
         setShowApproveModal(false)
         setNotes('')
@@ -395,7 +407,7 @@ export function ProtocolHeader({
             {showActions && allowedActions.includes('APPROVE') && (
               <Button
                 size="sm"
-                variant={isStageNextStep(card) ? 'default' : 'outline'}
+                variant={isStageNextStep(card) && !todo ? 'default' : 'outline'}
                 onClick={() => {
                   loadValidation().then(() => setShowApproveModal(true))
                 }}
@@ -479,7 +491,7 @@ export function ProtocolHeader({
 
       {card && (
         <div className="container mx-auto max-w-7xl px-4 pt-6 sm:px-6">
-          <ReadinessCard protocolId={protocolId} card={card} onAskCitizen={handleAskCitizen} onReply={handleSuggestedReply} />
+          <ReadinessCard protocolId={protocolId} card={card} onAskCitizen={handleAskCitizen} onReply={handleSuggestedReply} onReviewAnswer={onOpenTab && (() => onOpenTab('pendencias'))} todo={todo} onOpenTab={onOpenTab} />
         </div>
       )}
 
@@ -490,10 +502,10 @@ export function ProtocolHeader({
             <DialogTitle>{approveActionLabel}: {currentStage?.stageName}</DialogTitle>
             <DialogDescription>
               {isConclusionStage
-                ? 'Confirme a conclusão do protocolo.'
+                ? 'Ao confirmar, o pedido é encerrado e a pessoa é avisada.'
                 : validation?.canProgress
-                ? 'Todos os critérios foram atendidos. Confirme a aprovação para avançar.'
-                : 'Atenção: Existem pendências. Tem certeza que deseja aprovar?'}
+                ? 'Está tudo certo nesta etapa. Ao confirmar, o pedido segue para a próxima.'
+                : 'Ainda falta resolver o que está abaixo.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -509,7 +521,7 @@ export function ProtocolHeader({
                 id="approve-notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Adicione observações sobre a aprovação..."
+                placeholder="Escreva aqui se quiser deixar algo registrado"
                 rows={card && isConclusionStage ? 7 : 3}
               />
             </div>
@@ -517,7 +529,7 @@ export function ProtocolHeader({
 
             {validation && !validation.canProgress && (
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-md">
-                <p className="text-sm text-amber-900 font-medium mb-1">Impedimentos pendentes:</p>
+                <p className="text-sm text-amber-900 font-medium mb-1">Falta resolver:</p>
                 <ul className="list-disc list-inside space-y-1 text-xs text-amber-800">
                   {validation.blockers.map((blocker, i) => (
                     <li key={i}>{blocker}</li>
@@ -531,16 +543,20 @@ export function ProtocolHeader({
             <Button variant="outline" onClick={() => setShowApproveModal(false)} disabled={isSubmitting}>
               Cancelar
             </Button>
+            {blockedTodo && onOpenTab ? (
+              <Button onClick={() => { setShowApproveModal(false); onOpenTab(blockedTodo.tab) }}>{blockedTodo.action}</Button>
+            ) : (
             <Button onClick={handleApprove} disabled={isSubmitting || openBlanks(notes).length > 0}>
               {isSubmitting ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Aprovando...
+                  Salvando...
                 </>
               ) : (
-                `Confirmar ${approveActionLabel}`
+                'Confirmar'
               )}
             </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

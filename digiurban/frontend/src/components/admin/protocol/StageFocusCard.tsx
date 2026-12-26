@@ -9,7 +9,6 @@ import {
   AlertCircle,
   CheckCircle2,
   FileText,
-  FormInput,
   Building2,
   UserRound,
   Shield
@@ -51,7 +50,6 @@ export function StageFocusCard({
   // com o cartão de conferência na tela, o próximo passo e a situação são ditos só por ele
   const hasCard = useReadinessCard(String(useParams()?.id || '')) !== null
   const requiredDocs = currentStage.metadata?.requiredDocumentTypes || []
-  const requiredFields = currentStage.metadata?.requiredInputFieldIds || []
   const allowedActions = currentStage.metadata?.allowedActions || []
   const supportAssignments = currentStage.metadata?.stageSupportAssignments || []
   const requiredExecutionAssignments = supportAssignments.filter(assignment => assignment.mode === 'REQUIRED_EXECUTION')
@@ -127,10 +125,10 @@ export function StageFocusCard({
     }
 
     if (allowedActions.includes('APPROVE')) {
-      return 'Revisar e aprovar etapa'
+      return 'Conferir e aprovar a etapa'
     }
 
-    return 'Processar solicitação'
+    return 'Conferir o pedido e seguir'
   }
 
   return (
@@ -144,10 +142,10 @@ export function StageFocusCard({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-sm font-semibold text-blue-900">
-                    Você está em: "{currentStage.stageName}"
+                    {currentStage.stageName}
                   </h3>
                   <Badge variant="outline" className="bg-blue-100 text-blue-700 text-xs">
-                    Etapa {currentStage.stageOrder}/{totalStages}
+                    Etapa {currentStage.stageOrder} de {totalStages}
                   </Badge>
                 </div>
               </div>
@@ -161,7 +159,7 @@ export function StageFocusCard({
               <div className="flex items-center gap-2 text-sm">
                 <AlertCircle className="h-4 w-4 text-blue-600 shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs text-blue-600 font-medium">Ação Necessária</p>
+                  <p className="text-xs text-blue-600 font-medium">O que fazer</p>
                   <p className="text-sm text-blue-900 font-semibold truncate">
                     {getRequiredAction()}
                   </p>
@@ -174,12 +172,12 @@ export function StageFocusCard({
               <div className="flex items-center gap-2 text-sm">
                 <Clock className="h-4 w-4 text-blue-600 shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs text-blue-600 font-medium">Prazo desta Etapa</p>
+                  <p className="text-xs text-blue-600 font-medium">Prazo desta etapa</p>
                   <p className={`text-sm font-semibold ${
                     daysRemaining < 0 ? 'text-red-600' :
                     daysRemaining <= 1 ? 'text-orange-600' : 'text-blue-900'
                   }`}>
-                    {daysRemaining < 0 ? `${Math.abs(daysRemaining)} dia(s) atrasado` :
+                    {daysRemaining < 0 ? `${Math.abs(daysRemaining)} ${daysRemaining === -1 ? 'dia' : 'dias'} de atraso` :
                      daysRemaining === 0 ? 'Vence hoje' :
                      daysRemaining === 1 ? '1 dia restante' :
                      `${daysRemaining} dias restantes`}
@@ -215,7 +213,7 @@ export function StageFocusCard({
               <div className="flex items-center gap-2 text-sm">
                 <AlertCircle className="h-4 w-4 text-orange-600 shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs text-orange-600 font-medium">Pendências Ativas</p>
+                  <p className="text-xs text-orange-600 font-medium">Esperando resposta</p>
                   <p className="text-sm text-orange-900 font-semibold">
                     {openPendings} pendência{openPendings > 1 ? 's' : ''}
                   </p>
@@ -238,11 +236,11 @@ export function StageFocusCard({
           </div>
 
           {/* Alertas de Bloqueio */}
-          {validation && validation.blockers.length > 0 && (
+          {!hasCard && validation && validation.blockers.length > 0 && (
             <Alert variant="destructive" className="bg-red-50 border-red-200">
               <AlertCircle className="h-4 w-4" />
               <AlertDescription className="text-sm">
-                <span className="font-medium">Impedimento:</span>{' '}
+                <span className="font-medium">Falta resolver:</span>{' '}
                 {validation.blockers[0]}
                 {validation.blockers.length > 1 && (
                   <span className="text-xs ml-2">
@@ -254,10 +252,10 @@ export function StageFocusCard({
           )}
 
           {/* Campos Obrigatórios desta Etapa */}
-          {(requiredDocs.length > 0 || requiredFields.length > 0) && (
+          {requiredDocs.length > 0 && (
             <div className="pt-2 border-t border-blue-200">
               <p className="text-xs text-blue-700 font-medium mb-2">
-                Requisitos desta etapa:
+                O que esta etapa precisa:
               </p>
               <div className="flex flex-wrap gap-2">
                 {requiredDocs.slice(0, 5).map((doc, i) => {
@@ -298,21 +296,6 @@ export function StageFocusCard({
                 {requiredDocs.length > 5 && (
                   <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700">
                     +{requiredDocs.length - 5} doc{requiredDocs.length - 5 > 1 ? 's' : ''}
-                  </Badge>
-                )}
-                {requiredFields.slice(0, 3).map((field, i) => (
-                  <Badge
-                    key={`field-${i}`}
-                    variant="outline"
-                    className="text-xs bg-purple-50 text-purple-700 border-purple-300"
-                  >
-                    <FormInput className="h-3 w-3 mr-1" />
-                    {field}
-                  </Badge>
-                ))}
-                {requiredFields.length > 3 && (
-                  <Badge variant="outline" className="text-xs bg-purple-50 text-purple-700">
-                    +{requiredFields.length - 3} campo{requiredFields.length - 3 > 1 ? 's' : ''}
                   </Badge>
                 )}
               </div>

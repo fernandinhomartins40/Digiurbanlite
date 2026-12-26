@@ -1,3 +1,4 @@
+const { securityHeaders } = require('./security-headers');
 const withPWA = require('@ducanh2912/next-pwa').default({
   dest: 'public',
   disable: process.env.NODE_ENV === 'development',
@@ -118,7 +119,7 @@ const nextConfig = {
   },
   // Links do app (Android App Links / iOS Universal Links): o arquivo da Apple não tem extensão
   async headers() {
-    return [{
+    return [...securityHeaders(process.env.NODE_ENV === 'production'), {
       source: '/.well-known/apple-app-site-association',
       headers: [{ key: 'Content-Type', value: 'application/json' }],
     }];

@@ -20,7 +20,6 @@ import { CitizenProtocolTabs } from '@/components/citizen/CitizenProtocolTabs';
 import { CitizenProtocolSummaryTab } from '@/components/citizen/CitizenProtocolSummaryTab';
 import { CitizenDocumentsTab } from '@/components/citizen/CitizenDocumentsTab';
 import { CitizenGeneratedDocumentsTab } from '@/components/citizen/CitizenGeneratedDocumentsTab';
-import { CitizenCompactSidebar } from '@/components/citizen/CitizenCompactSidebar';
 import { CitizenWorkflowProgress } from '@/components/citizen/CitizenWorkflowProgress';
 import { CitizenPendingsTab } from '@/components/citizen/CitizenPendingsTab';
 import { CitizenProtocolInteractionsTab } from '@/components/citizen/CitizenProtocolInteractionsTab';
@@ -48,7 +47,6 @@ export default function ProtocolDetailsPage() {
   const [pendings, setPendings] = useState<CitizenPending[]>([]);
   const [documents, setDocuments] = useState<CitizenDocument[]>([]);
   const [generatedDocuments, setGeneratedDocuments] = useState<CitizenGeneratedDocument[]>([]);
-  const [interactions, setInteractions] = useState<any[]>([]);
   const [unreadMessagesCount, setUnreadMessagesCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -63,12 +61,11 @@ export default function ProtocolDetailsPage() {
     fetchProtocolDetails();
   }, [params.id]);
 
-  const fetchProtocolDetails = async () => {
+  // `quiet`: atualiza sem trocar a tela pelo carregamento (a pessoa acabou de responder)
+  const fetchProtocolDetails = async (quiet = false) => {
     try {
-      setLoading(true);
+      if (!quiet) setLoading(true);
       setError(null);
-
-      console.log('[ProtocolDetails] Buscando protocolo:', params.id);
 
       // Buscar protocolo básico
       const data = await apiRequest(`/citizen/protocols/${params.id}`);
@@ -121,15 +118,6 @@ export default function ProtocolDetailsPage() {
           setGeneratedDocuments([]);
         }
 
-        // Buscar interações
-        try {
-          const interactionsData = await apiRequest(`/citizen/protocols/${params.id}/interactions`);
-          setInteractions(interactionsData.interactions || []);
-        } catch (err) {
-          console.warn('[ProtocolDetails] Erro ao buscar interações:', err);
-          setInteractions([]);
-        }
-
         // Buscar contagem de mensagens não lidas
         try {
           const unreadData = await apiRequest(`/citizen/protocols/${params.id}/interactions/unread-count`);
@@ -139,11 +127,11 @@ export default function ProtocolDetailsPage() {
           setUnreadMessagesCount(0);
         }
       } else {
-        throw new Error('Protocolo não encontrado');
+        throw new Error('Pedido não encontrado');
       }
     } catch (err: any) {
       console.error('[ProtocolDetails] Erro ao buscar protocolo:', err);
-      const errorMessage = err.message || 'Erro ao carregar detalhes do protocolo';
+      const errorMessage = err.message || 'Não foi possível abrir o pedido agora.';
       setError(errorMessage);
       toast.error(errorMessage);
 
@@ -188,10 +176,6 @@ export default function ProtocolDetailsPage() {
     router.push('/cidadao/protocolos');
   };
 
-  const handleUploadDocuments = () => {
-    setActiveTab('pendings');
-  };
-
   const handleViewMessages = () => {
     setActiveTab('messages');
     document.getElementById('protocol-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -209,6 +193,7 @@ export default function ProtocolDetailsPage() {
 
   const handleGoToPendings = () => {
     setActiveTab('pendings');
+    document.getElementById('protocol-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   // Callbacks para ações de documentos
@@ -231,7 +216,7 @@ export default function ProtocolDetailsPage() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    toast.success(`Download iniciado: ${doc.fileName}`);
+    toast.success(`Baixando: ${doc.fileName}`);
   };
 
   const handleUploadDocument = (type: string) => {
@@ -266,7 +251,7 @@ export default function ProtocolDetailsPage() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    toast.success(`Download iniciado: ${doc.name}`);
+    toast.success(`Baixando: ${doc.name}`);
   };
 
   const handlePrintGeneratedDocument = (doc: CitizenGeneratedDocument) => {
@@ -296,8 +281,6 @@ export default function ProtocolDetailsPage() {
     p => ['OPEN', 'IN_PROGRESS'].includes(p.status) && p.requiresCitizenAction === true
   ).length;
 
-  const messagesCount = interactions.length;
-
   // Estados de loading e erro
   if (loading) {
     return (
@@ -305,7 +288,7 @@ export default function ProtocolDetailsPage() {
         <div className="flex items-center justify-center min-h-[60vh]">
           <div className="text-center">
             <Loader2 className="h-12 w-12 text-gray-400 mx-auto mb-4 animate-spin" />
-            <p className="text-gray-600">Carregando detalhes do protocolo...</p>
+            <p className="text-gray-600">Carregando o pedido...</p>
           </div>
         </div>
       </CitizenLayout>
@@ -318,11 +301,11 @@ export default function ProtocolDetailsPage() {
         <div className="flex items-center justify-center min-h-[60vh]">
           <div className="text-center">
             <XCircle className="h-12 w-12 text-red-400 mx-auto mb-4" />
-            <p className="text-gray-600 mb-2">Erro ao carregar protocolo</p>
-            <p className="text-sm text-gray-500 mb-4">{error || 'Protocolo não encontrado'}</p>
+            <p className="text-gray-600 mb-2">Não foi possível abrir o pedido</p>
+            <p className="text-sm text-gray-500 mb-4">{error || 'Pedido não encontrado'}</p>
             <Button onClick={handleBack}>
               <ArrowLeft className="h-4 w-4 mr-2" />
-              Voltar para Protocolos
+              Voltar para Meus pedidos
             </Button>
           </div>
         </div>
@@ -342,22 +325,20 @@ export default function ProtocolDetailsPage() {
           status={protocol.status}
           mode={viewModeResult.mode}
           currentStage={viewModeResult.currentStage}
-          citizenPendingsCount={citizenPendingsCount}
           unreadMessagesCount={unreadMessagesCount}
           hasGeneratedDocuments={generatedDocuments.length > 0}
           canCancel={canCancelProtocol()}
-          onBack={handleBack}
-          onUploadDocuments={handleUploadDocuments}
           onViewMessages={handleViewMessages}
           onDownloadDocument={handleGoToGenerated}
           onRefresh={fetchProtocolDetails}
           expectedEndDate={(protocol as any).expectedEndDate}
           isLate={(protocol as any).isLate}
           slaPaused={(protocol as any).slaPaused}
+          waitingCitizen={citizenPendingsCount > 0}
           concludedAt={(protocol as any).concludedAt}
         />
 
-        {/* Progresso do Workflow */}
+        {/* Andamento */}
         {stages.length > 0 && (
           <CitizenWorkflowProgress
             protocolId={protocol.id}
@@ -366,24 +347,16 @@ export default function ProtocolDetailsPage() {
           />
         )}
 
-        {/* Card de Foco na Etapa Atual */}
+        {/* O que a pessoa precisa fazer agora (só quando há algo) */}
         <CitizenStageFocusCard
-          mode={viewModeResult.mode}
-          currentStage={viewModeResult.currentStage}
-          totalStages={stages.length}
           citizenPendings={pendings.filter(
             p => ['OPEN', 'IN_PROGRESS'].includes(p.status) && p.requiresCitizenAction === true
           )}
-          estimatedDays={protocol.service.estimatedDays || undefined}
-          completedAt={protocol.status === 'CONCLUIDO' ? ((protocol as any).concludedAt || protocol.updatedAt) : undefined}
           onGoToPendings={handleGoToPendings}
-          onDownloadDocument={handleGoToGenerated}
         />
 
-        {/* Layout Principal: Tabs (70%) + Sidebar (30%) */}
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-          {/* Coluna Principal - Tabs (3/4) */}
-          <div id="protocol-tabs" className="lg:col-span-3 scroll-mt-24">
+        <div>
+          <div id="protocol-tabs" className="scroll-mt-24">
             <CitizenProtocolTabs
               activeTab={activeTab}
               onTabChange={setActiveTab}
@@ -406,6 +379,7 @@ export default function ProtocolDetailsPage() {
                   <CitizenPendingsTab
                     protocolId={protocol.id}
                     apiRequest={apiRequest}
+                    onAnswered={() => fetchProtocolDetails(true)}
                   />
                 </TabsContent>
               )}
@@ -493,18 +467,6 @@ export default function ProtocolDetailsPage() {
                 <CitizenLinksDisplay protocolId={protocol.id} editable={false} />
               </TabsContent>
             </CitizenProtocolTabs>
-          </div>
-
-          {/* Coluna Lateral - Sidebar Compacta (1/4) */}
-          <div className="lg:col-span-1">
-            <CitizenCompactSidebar
-              estimatedDays={protocol.service.estimatedDays || undefined}
-              documentsCount={documents.length}
-              pendingsCount={citizenPendingsCount}
-              messagesCount={messagesCount}
-              unreadMessagesCount={unreadMessagesCount}
-              citizenLinksCount={0}
-            />
           </div>
         </div>
 

@@ -669,7 +669,7 @@ export default function AdminMessagesPage() {
                 <Menu className="w-5 h-5" />
               </Button>
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                DigiUrban Admin
+                Digiurban Admin
               </h2>
             </div>
 
@@ -1156,7 +1156,7 @@ export default function AdminMessagesPage() {
               <div className="w-24 h-24 mx-auto mb-4 bg-gradient-to-br from-blue-600 to-purple-600 rounded-full flex items-center justify-center">
                 <Sparkles className="w-12 h-12 text-white" />
               </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2">Painel Admin - DigiUrban</h3>
+              <h3 className="text-lg font-bold text-gray-900 mb-2">Painel Admin - Digiurban</h3>
               <p className="text-sm text-gray-600 mb-6">
                 Selecione uma conversa à esquerda para gerenciar atendimentos
               </p>

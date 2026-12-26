@@ -34,6 +34,8 @@ interface ProtocolStageHistorySectionProps {
   serviceId?: string
   stages: ProtocolStage[]
   pendings: ProtocolPending[]
+  /** pedido encerrado: só leitura */
+  closed?: boolean
   onRefresh: () => Promise<void> | void
 }
 
@@ -108,11 +110,21 @@ function getStageStatusClass(status: string) {
   }
 }
 
+const PENDING_LABEL: Record<string, string> = {
+  OPEN: 'Aguardando cidadão',
+  IN_PROGRESS: 'Aguardando cidadão',
+  UNDER_REVIEW: 'Respondeu, falta conferir',
+  RESOLVED: 'Resolvida',
+  EXPIRED: 'Prazo encerrado',
+  CANCELLED: 'Cancelada',
+}
+
 export function ProtocolStageHistorySection({
   protocolId,
   serviceId,
   stages,
   pendings,
+  closed,
   onRefresh,
 }: ProtocolStageHistorySectionProps) {
   const { apiRequest } = useAdminAuth()
@@ -133,9 +145,10 @@ export function ProtocolStageHistorySection({
   const visibleStages = useMemo(() => {
     const limit = currentStage?.stageOrder ?? Math.max(0, ...stages.map((stage) => stage.stageOrder))
     return [...stages]
+      .filter((stage) => !closed || stage.status !== 'PENDING')
       .filter((stage) => stage.stageOrder <= limit)
       .sort((a, b) => a.stageOrder - b.stageOrder)
-  }, [currentStage, stages])
+  }, [closed, currentStage, stages])
 
   const artifactsByStage = useMemo(() => {
     return artifacts.reduce<Record<string, ProtocolStageArtifact[]>>((acc, artifact) => {
@@ -221,7 +234,7 @@ export function ProtocolStageHistorySection({
     const draft = ensureDraft(stage.id)
     if (!draft.templateId) {
       toast({
-        title: 'Selecione um template',
+        title: 'Escolha um modelo',
         description: 'Escolha o template antes de gerar o documento da etapa.',
         variant: 'destructive',
       })
@@ -362,7 +375,6 @@ export function ProtocolStageHistorySection({
         const stagePendings = pendings.filter((pending) => pending.stageId === stage.id)
         const draft = ensureDraft(stage.id)
         const requiredDocuments = Array.isArray(stage.metadata?.requiredDocumentTypes) ? stage.metadata.requiredDocumentTypes : []
-        const requiredInputs = Array.isArray(stage.metadata?.requiredInputFieldIds) ? stage.metadata.requiredInputFieldIds : []
 
         return (
           <Card key={stage.id} className="border-slate-200 shadow-sm">
@@ -383,29 +395,14 @@ export function ProtocolStageHistorySection({
                       <Clock className="h-3.5 w-3.5" />
                       Início: {formatDateTime(stage.startedAt)}
                     </span>
-                    <span className="inline-flex items-center gap-1">
+                    {stage.completedAt && <span className="inline-flex items-center gap-1">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Conclusão: {formatDateTime(stage.completedAt)}
-                    </span>
+                    </span>}
                     <span className="inline-flex items-center gap-1">
                       <Calendar className="h-3.5 w-3.5" />
                       Prazo: {formatDateTime(stage.dueDate)}
                     </span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-                  <div className="rounded-lg border bg-white px-3 py-2">
-                    <div className="text-xs text-muted-foreground">Pendências</div>
-                    <div className="font-semibold">{stagePendings.length}</div>
-                  </div>
-                  <div className="rounded-lg border bg-white px-3 py-2">
-                    <div className="text-xs text-muted-foreground">Documentos</div>
-                    <div className="font-semibold">{stageArtifacts.length}</div>
-                  </div>
-                  <div className="rounded-lg border bg-white px-3 py-2">
-                    <div className="text-xs text-muted-foreground">Resultado</div>
-                    <div className="font-semibold">{stage.result || '—'}</div>
                   </div>
                 </div>
               </div>
@@ -415,39 +412,24 @@ export function ProtocolStageHistorySection({
               <section className="space-y-3">
                 <div className="flex items-center gap-2">
                   <ListChecks className="h-4 w-4 text-orange-600" />
-                  <h4 className="font-semibold text-slate-900">Resumo do que aconteceu nesta etapa</h4>
+                  <h4 className="font-semibold text-slate-900">O que aconteceu</h4>
                 </div>
                 <div className="space-y-2 text-sm text-slate-700">
-                  <p>{stage.startedAt ? `A etapa foi iniciada em ${formatDateTime(stage.startedAt)}.` : 'A etapa ainda não possui início registrado.'}</p>
-                  {stage.completedAt && <p>{`A etapa foi finalizada em ${formatDateTime(stage.completedAt)}.`}</p>}
-                  {stage.result && <p>{`Resultado registrado: ${stage.result}.`}</p>}
-                  {stage.notes && <p>{`Observações: ${stage.notes}.`}</p>}
-                  {stagePendings.length > 0 && <p>{`${stagePendings.length} pendência(s) estão vinculadas a esta etapa.`}</p>}
-                  {stageArtifacts.length > 0 && <p>{`${stageArtifacts.length} documento(s) fazem parte do histórico desta etapa.`}</p>}
+                  {!stage.notes && stagePendings.length === 0 && stageArtifacts.length === 0 && (
+                    <p>{stage.completedAt ? 'Etapa concluída, sem anotações.' : 'Nada registrado nesta etapa ainda.'}</p>
+                  )}
+                  {stage.notes && <p>{`Anotação: ${stage.notes}`}</p>}
                 </div>
 
-                {(requiredDocuments.length > 0 || requiredInputs.length > 0) && (
+                {requiredDocuments.length > 0 && (
                   <div className="grid gap-4 md:grid-cols-2">
                     {requiredDocuments.length > 0 && (
                       <div className="rounded-lg border bg-white p-3">
-                        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Documentos previstos</p>
+                        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Documentos desta etapa</p>
                         <div className="flex flex-wrap gap-2">
                           {requiredDocuments.map((documentType) => (
                             <Badge key={`${stage.id}-${documentType}`} variant="outline" className="bg-slate-50">
                               {documentType}
-                            </Badge>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {requiredInputs.length > 0 && (
-                      <div className="rounded-lg border bg-white p-3">
-                        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Dados previstos</p>
-                        <div className="flex flex-wrap gap-2">
-                          {requiredInputs.map((fieldKey) => (
-                            <Badge key={`${stage.id}-${fieldKey}`} variant="outline" className="bg-slate-50">
-                              {fieldKey}
                             </Badge>
                           ))}
                         </div>
@@ -460,16 +442,16 @@ export function ProtocolStageHistorySection({
                   <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3">
                     <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-900">
                       <AlertCircle className="h-4 w-4" />
-                      Pendências vinculadas à etapa
+                      Pedidos feitos à pessoa
                     </div>
                     <div className="space-y-2">
                       {stagePendings.map((pending) => (
                         <div key={pending.id} className="rounded-md border border-amber-200 bg-white p-3 text-sm">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-medium text-slate-900">{pending.title}</span>
-                            <Badge variant="outline" className="bg-white">{pending.status}</Badge>
+                            <span className="text-xs text-slate-600">{PENDING_LABEL[pending.status] || ''}</span>
                           </div>
-                          <p className="mt-1 text-slate-700">{pending.description}</p>
+                          <p className="mt-1 whitespace-pre-line text-slate-700">{pending.description}</p>
                         </div>
                       ))}
                     </div>
@@ -480,12 +462,12 @@ export function ProtocolStageHistorySection({
               <section className="space-y-3">
                 <div className="flex items-center gap-2">
                   <FileText className="h-4 w-4 text-orange-600" />
-                  <h4 className="font-semibold text-slate-900">Documentos e pareceres da etapa</h4>
+                  <h4 className="font-semibold text-slate-900">Documentos e pareceres</h4>
                 </div>
 
                 {stageArtifacts.length === 0 ? (
                   <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-                    Nenhum documento foi registrado no histórico desta etapa ainda.
+                    Nenhum documento nesta etapa.
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -560,13 +542,13 @@ export function ProtocolStageHistorySection({
                 )}
               </section>
 
-              <details className="group rounded-xl border border-orange-100 bg-orange-50/40 p-4">
+              <details hidden={closed} className="group rounded-xl border border-orange-100 bg-orange-50/40 p-4">
                 <summary className="flex cursor-pointer list-none items-start justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <FilePlus2 className="mt-0.5 h-4 w-4 text-orange-600" />
                     <div className="space-y-1">
-                      <h4 className="font-semibold text-slate-900">Adicionar documento ao histórico da etapa</h4>
-                      <p className="text-xs text-slate-600">Expanda para gerar um novo documento ou anexar arquivos externos.</p>
+                      <h4 className="font-semibold text-slate-900">Adicionar documento</h4>
+                      <p className="text-xs text-slate-600">Gere um documento da prefeitura ou anexe um arquivo.</p>
                     </div>
                   </div>
                   <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-orange-600 transition-transform group-open:rotate-90" />
@@ -586,10 +568,10 @@ export function ProtocolStageHistorySection({
                           value={draft.templateId}
                           onChange={(event) => updateDraft(stage.id, { templateId: event.target.value })}
                         >
-                          <option value="">Selecione um template</option>
+                          <option value="">Escolha um modelo</option>
                           {templates.map((template) => (
                             <option key={template.id} value={template.id}>
-                              {template.name}{template.documentType ? ` (${template.documentType})` : ''}
+                              {template.name}
                             </option>
                           ))}
                         </select>
@@ -599,7 +581,7 @@ export function ProtocolStageHistorySection({
                         <Input
                           value={draft.generatedTitle}
                           onChange={(event) => updateDraft(stage.id, { generatedTitle: event.target.value })}
-                          placeholder="Opcional. Se vazio, usa o tipo do template."
+                          placeholder="Opcional"
                         />
                       </div>
                       <div className="space-y-2">
