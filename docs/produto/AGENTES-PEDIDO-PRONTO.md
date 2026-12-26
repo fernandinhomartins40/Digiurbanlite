@@ -425,8 +425,8 @@ Os agentes desta onda abrem a tela no navegador, com dados fictícios, em 360 px
 - [x] Conferir um a um os sete itens da seção 14 do plano, com a evidência de cada um.
 - [x] Atualizar o `CLAUDE.md`: onde ficam proteção, fichas, preparo e modos, e as regras que não se negociam.
 - [x] Marcar as tarefas feitas neste arquivo.
-- [ ] Commit, push e conferência do deploy.
-- [ ] Entregar ao dono: o que entrou, o que ficou de fora, o que não foi testado em tela e as decisões D1 a D5 pendentes.
+- [x] Commit, push e conferência do deploy.
+- [x] Entregar ao dono: o que entrou, o que ficou de fora, o que não foi testado em tela e as decisões D1 a D5 pendentes.
 
 **Não fazem parte do encerramento:** ligar os serviços em `ASSISTED` num município real, ligar a cifra dos campos antigos e publicar o código aberto. Essas três ações são do dono.
 
@@ -442,4 +442,4 @@ Os agentes desta onda abrem a tela no navegador, com dados fictícios, em 360 px
 | 6. Recibos e resultado por serviço | Feito no código | falta abrir a tela |
 | 7. Testes, compilação e smoke; telas abertas | **Em parte** | backend 815, bot 33, smoke 455, site compilado. **Telas não abertas** em celular nem computador |
 
-Falta também: publicar (o GitHub Actions está parado por cobrança) e medir com uma IA de verdade.
+Publicado em 25/12/2026 (`c3de362c`). Falta medir com uma IA de verdade.
