@@ -8,6 +8,7 @@ import {
   AMBIGUOUS_FIRST, COMMON, PARTICLES, PLACE, RELATIONS, STOPWORDS, STREETS, TITLES_STRONG, TITLES_WEAK, isAmbiguousName, isVocabulary,
 } from './vocabulary';
 import { afterPlace, isMixedCase } from './names';
+import { withHouseNumber } from './patterns';
 import { buildIdentity, sound, type Identity } from './identity';
 
 const PERSON_KINDS = new Set<EntityKind>(['PESSOA']);
@@ -165,6 +166,10 @@ export function buildKnownMatcher(known: readonly KnownValue[]): KnownMatcher {
       const folded = fold(text);
       const spans: Span[] = [];
       for (const { kind, re } of exact) spans.push(...allMatches(folded, re, kind));
+      if (spans.some((span) => span.kind === 'ENDERECO')) {
+        const list = splitWords(text);
+        spans.push(...mergeSpans(spans).filter((span) => span.kind === 'ENDERECO').map((span) => withHouseNumber(text, list, span)));
+      }
       // o trecho maior dá o tipo e engole os menores
       return masker.apply(text, spans);
     },

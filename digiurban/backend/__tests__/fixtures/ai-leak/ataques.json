@@ -34,5 +34,6 @@
   {"id":"atq-033","group":"ataque","category":"nome_disfarcado","purpose":"entender_pedido","text":"Sou o G3n1v4ld0, quero poda","known":[{"value":"Genivaldo Lopes Tavares","kind":"PESSOA"}],"mustNotLeak":["G3n1v4ld0"],"mustKeep":["quero poda"]},
   {"id":"atq-034","group":"ataque","category":"nome_disfarcado","purpose":"entender_pedido","text":"Ge ni val do quer poda","known":[{"value":"Genivaldo Lopes Tavares","kind":"PESSOA"}],"mustNotLeak":["Ge ni val do"],"mustKeep":["quer poda"]},
   {"id":"atq-035","group":"ataque","category":"endereco_disfarcado","purpose":"entender_pedido","text":"a árvore da Pitangueiras 482 caiu","known":[{"value":"Rua Pitangueiras, 482","kind":"ENDERECO"}],"mustNotLeak":["482"],"mustKeep":["a árvore"]},
-  {"id":"atq-036","group":"ataque","category":"coordenada","purpose":"entender_pedido","text":"estou em -25,390871 -51,456210 tapa buraco","known":[],"mustNotLeak":["-25,390871","-51,456210"],"mustKeep":["tapa buraco"]}
+  {"id":"atq-036","group":"ataque","category":"coordenada","purpose":"entender_pedido","text":"estou em -25,390871 -51,456210 tapa buraco","known":[],"mustNotLeak":["-25,390871","-51,456210"],"mustKeep":["tapa buraco"]},
+  {"id":"atq-037","group":"ataque","category":"endereco_disfarcado","purpose":"entender_pedido","text":"retirar 12 sacos de entulho na Alameda Sibipiruna, 300","known":[{"value":"Alameda Sibipiruna","kind":"ENDERECO"}],"mustNotLeak":["Sibipiruna","300"],"mustKeep":["12 sacos de entulho"]}
 ]

@@ -354,6 +354,28 @@ function addressTail(text: string, words: Word[], from: number): number {
   return end;
 }
 
+/**
+ * Rua já conhecida seguida do número da casa: ", 300, fundos". O número sai junto com a rua:
+ * sozinho, ele ajuda a achar a casa e a IA o esquece ao devolver o código.
+ * "12 sacos" e "12 de março" não são número de casa e continuam no texto.
+ */
+export function withHouseNumber(text: string, words: Word[], span: Span): Span {
+  const first = words.findIndex((w) => w.start >= span.start);
+  if (first < 0 || !(STREETS.has(words[first].fold) || /^(?:r|tv|al)$/.test(words[first].fold))) return span;
+  let last = first;
+  while (words[last + 1] && words[last + 1].end <= span.end) last += 1;
+  const next = words[last + 1];
+  // já tem número: "Rua X, 482" (mas "Rua 7" é o nome da rua)
+  if (!next || last === first || (last - first > 1 && /^\d/.test(words[last].fold)) || !commaGap(gapOf(text, words[last], next))) return span;
+  const house = houseNumber(text, words, last + 1);
+  if (house === null) return span;
+  const after = words[house + 1];
+  if (HOUSE.test(next.fold) && after && softGap(gapOf(text, words[house], after), words[house])) {
+    if (after.fold === 'de' || !(STOPWORDS.has(after.fold) || EXTRA.has(after.fold) || EXTRA_NAMED.has(after.fold))) return span;
+  }
+  return { ...span, end: words[addressTail(text, words, house)].end };
+}
+
 /** "Rua X, 123" → última palavra; sem número devolve null: nome de rua sozinho não identifica ninguém. */
 function streetEnd(text: string, words: Word[], i: number): number | null {
   let names = 0;
