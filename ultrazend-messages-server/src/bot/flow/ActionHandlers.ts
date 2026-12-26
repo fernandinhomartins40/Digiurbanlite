@@ -815,13 +815,15 @@ export const processFormSchema: ActionHandler = async (params, _context) => {
           question.type = 'date';
           question.validation = { type: 'text', minLength: 8, maxLength: 10, errorMessage: 'Data inválida. Use o formato DD/MM/AAAA' };
         } else if (schema.format === 'time') {
-          question.type = 'text';
+          question.type = 'time';
           question.placeholder = 'HH:MM (ex: 14:30)';
           question.validation = { type: 'text', minLength: 4, maxLength: 5, errorMessage: 'Horário inválido. Use o formato HH:MM' };
         } else if (schema.format === 'date-time') {
-          question.type = 'text';
+          question.type = 'date-time';
           question.placeholder = 'DD/MM/AAAA HH:MM';
           question.validation = { type: 'text', minLength: 12, maxLength: 16, errorMessage: 'Data e hora inválidas. Use DD/MM/AAAA HH:MM' };
+        } else if (schema.format === 'tel') {
+          question.type = 'tel';
         } else if (schema.format === 'email') {
           question.type = 'email';
           question.validation = { type: 'email', errorMessage: 'Email inválido' };
@@ -830,6 +832,7 @@ export const processFormSchema: ActionHandler = async (params, _context) => {
           question.validation = {
             type: 'number',
             errorMessage: 'Número inválido',
+            ...(schema.type === 'integer' && { integer: true }),
             ...(schema.minimum !== undefined && { min: schema.minimum }),
             ...(schema.maximum !== undefined && { max: schema.maximum }),
           };
@@ -844,11 +847,12 @@ export const processFormSchema: ActionHandler = async (params, _context) => {
           if (schema.widget === 'textarea') {
             question.type = 'textarea';
           }
-          if (schema.minLength || schema.maxLength) {
+          if (schema.minLength || schema.maxLength || schema.pattern) {
             question.validation = {
               type: 'text',
               minLength: schema.minLength,
               maxLength: schema.maxLength,
+              pattern: schema.pattern,
             };
           }
         }

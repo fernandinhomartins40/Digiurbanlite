@@ -57,7 +57,7 @@ export interface CitizenAiSelection {
 }
 
 export interface CitizenAiFieldExtraction {
-  values: Record<string, string | number | boolean>;
+  values: Record<string, string | number | boolean | string[]>;
   description?: string;
   confidence: number;
 }
@@ -114,6 +114,10 @@ export interface CitizenAiSessionState {
   createdProtocolAt?: string;
   lowConfidenceFallbacks?: number;
   legacyFallbackCount?: number;
+  /** respostas seguidas que não serviram para o campo atual */
+  fieldMisses?: number;
+  /** seguiu sem anexar (só quando nenhum documento é obrigatório) */
+  documentsSkipped?: boolean;
   /** tocou "Descrever com minhas palavras": a próxima mensagem é a descrição do pedido */
   awaitingDescription?: boolean;
   /** últimas frases livres (nunca respostas de campo): histórico enviado à IA; limpo ao começar um pedido */

@@ -36,6 +36,7 @@ import {
   CitizenAiIntentAnalysis,
   CitizenAiSelection,
 } from './types';
+import { optionValueOf, parseDate } from './fieldValues';
 import { AiCallContext, AiPurpose, KnownValue, compactKnown, loadCitizenKnown, shieldOptions } from './privacy';
 
 /** Tamanho máximo do texto por finalidade (igual ao do backend) */
@@ -92,7 +93,6 @@ const RE = {
   email: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/,
   phone: /(?:\+?55\s?)?\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}/,
   cep: /\b\d{5}-?\d{3}\b/,
-  date: /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/,
 };
 
 function localValue(field: Field, message: string): string | undefined {
@@ -103,11 +103,7 @@ function localValue(field: Field, message: string): string | undefined {
   if (field.type === 'tel' || key.includes('telefone') || key.includes('celular') || key.includes('whatsapp')) return pick(RE.phone)?.replace(/\D/g, '');
   if (key.includes('cep')) return pick(RE.cep)?.replace(/\D/g, '');
   if (field.type === 'date' || key.includes('data')) {
-    const m = message.match(RE.date);
-    if (m) {
-      const year = m[3].length === 2 ? `20${m[3]}` : m[3];
-      return `${year}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
-    }
+    return parseDate(message, key.includes('nascimento'));
   }
   return undefined;
 }
@@ -126,7 +122,7 @@ function optionChoices(field: Field, message: string, known: KnownValue[]): { ch
 function optionValue(field: Field, choiceId: string): string | undefined {
   const idx = Number(choiceId.replace('op', ''));
   const o = field.options?.[idx];
-  return o ? o.value || o.id || o.label : undefined;
+  return o ? optionValueOf(o) : undefined;
 }
 
 const clamp = (v: unknown) => {
@@ -252,7 +248,15 @@ export class CitizenAiClient {
     p: { task: string; state: string | null; instructions: string; choices: Record<string, string>; minConfidence?: number; returnTopOnLowConfidence?: boolean }
   ) {
     if (!p.state) return null;
-    return this.call<{ choice: string | null; confidence: number; via: string; top?: Array<{ id: string; p: number }> }>('/decide', purpose, ctx, p);
+    const r = await this.call<any>('/decide', purpose, ctx, p);
+    if (!r || typeof r !== 'object') return null;
+    // resposta fora do combinado: só vale escolha que estava na lista
+    const known = (id: unknown): id is string => typeof id === 'string' && Object.prototype.hasOwnProperty.call(p.choices, id);
+    return {
+      choice: known(r.choice) ? r.choice : null,
+      confidence: clamp(r.confidence),
+      top: (Array.isArray(r.top) ? r.top : []).filter((t: any) => known(t?.id) && Number.isFinite(t.p)) as Array<{ id: string; p: number }>,
+    };
   }
 
   private async complete(purpose: AiPurpose, ctx: AiCallContext, p: { task: string; prompt: string | null; system: string; maxTokens: number }) {
@@ -294,7 +298,7 @@ export class CitizenAiClient {
       returnTopOnLowConfidence: true,
     });
     if (!r) return null;
-    return { selectedId: r.choice || undefined, confidence: clamp(r.confidence), top: (r.top || []).filter((t) => t.p >= 0.12).map((t) => t.id) };
+    return { selectedId: r.choice || undefined, confidence: clamp(r.confidence), top: r.top.filter((t) => t.p >= 0.12).map((t) => t.id) };
   }
 
   // ------------------------------------------------------------ API usada pelo orquestrador
@@ -361,13 +365,15 @@ export class CitizenAiClient {
 
   /** `currentQuestion`: rótulo da pergunta que o bot acabou de fazer */
   async extractFields(params: AiCallContext & { message: string; serviceName: string; currentQuestion?: string; fields: Field[] }): Promise<CitizenAiFieldExtraction | null> {
-    const values: Record<string, string | number | boolean> = {};
+    const values: CitizenAiFieldExtraction['values'] = {};
     const pending: Field[] = [];
 
     // 1) Dados com formato conhecido: regex local (não sai do servidor)
-    for (const field of params.fields) {
-      const v = localValue(field, params.message);
-      if (v) values[field.id] = v;
+    const local = params.fields.map((field) => localValue(field, params.message));
+    for (const [i, field] of params.fields.entries()) {
+      const v = local[i];
+      // o mesmo dado serviria a dois campos (CPF do aluno e do responsável): não chuta
+      if (v && local.filter((other) => other === v).length === 1) values[field.id] = v;
       else pending.push(field);
     }
 
@@ -420,10 +426,15 @@ export class CitizenAiClient {
         'Extraia dados de uma mensagem para um formulário municipal. Responda só JSON: {"values":{"<fieldId>":valor},"description":"opcional","confidence":0-1}. Não invente; omita o que não estiver na mensagem.',
       maxTokens: 350,
     });
-    const raw = r?.json?.values && typeof r.json.values === 'object' ? r.json.values : {};
+    const raw = r?.json?.values && typeof r.json.values === 'object' && !Array.isArray(r.json.values) ? r.json.values : {};
     const allowed = new Set(pending.map((f) => f.id));
     for (const [k, v] of Object.entries(raw)) {
-      if (!allowed.has(k) || values[k] !== undefined || !(typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) continue;
+      if (!allowed.has(k) || values[k] !== undefined) continue;
+      if (Array.isArray(v)) {
+        if (v.length && v.every((item) => typeof item === 'string')) values[k] = v as string[];
+        continue;
+      }
+      if (!(typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) continue;
       // "opção 2" volta a ser a opção de verdade
       const field = pending.find((f) => f.id === k)!;
       const hit = Object.entries(numbered.get(k) || {}).find(([, label]) => /^opção \d+$/.test(label) && label === String(v).trim().toLowerCase());
@@ -505,7 +516,7 @@ export class CitizenAiClient {
     if (!r?.json) return null;
     const valid = new Set(params.availableActions.map((a) => a.id));
     return {
-      message: typeof r.json.message === 'string' ? r.json.message.trim() : '',
+      message: typeof r.json.message === 'string' ? r.json.message.trim().slice(0, 600) : '',
       suggestedActionIds: Array.isArray(r.json.suggestedActionIds) ? r.json.suggestedActionIds.filter((id: unknown) => typeof id === 'string' && valid.has(id)).slice(0, 3) : [],
       confidence: clamp(r.json.confidence),
     };

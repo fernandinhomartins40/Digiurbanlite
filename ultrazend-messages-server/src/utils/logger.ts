@@ -1,4 +1,16 @@
+import fs from 'fs';
+import path from 'path';
 import winston from 'winston';
+
+// O registro sai só pela saída do contêiner, que o Docker guarda e troca sozinho.
+// Os arquivos de versões antigas não tinham prazo: são apagados ao subir.
+try {
+  for (const name of fs.readdirSync('logs')) {
+    if (/^(error|combined)\d*\.log$/.test(name)) fs.unlinkSync(path.join('logs', name));
+  }
+} catch {
+  // pasta não existe ou não pode ser alterada: o serviço sobe do mesmo jeito
+}
 
 const logLevel = process.env.LOG_LEVEL || 'info';
 
@@ -23,17 +35,6 @@ export const logger = winston.createLogger({
           return `${timestamp} [${service}] ${level}: ${message}${metaStr}`;
         })
       ),
-    }),
-    new winston.transports.File({
-      filename: 'logs/error.log',
-      level: 'error',
-      maxsize: 5242880, // 5MB
-      maxFiles: 5,
-    }),
-    new winston.transports.File({
-      filename: 'logs/combined.log',
-      maxsize: 5242880,
-      maxFiles: 10,
     }),
   ],
 });

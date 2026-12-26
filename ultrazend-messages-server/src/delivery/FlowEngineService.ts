@@ -197,6 +197,11 @@ export class FlowEngineService {
       nodeId: response.metadata?.nodeId,
     };
 
+    // Texto escrito pela IA: o chat não abre link para fora (ver bot/ai/safeLinks.ts)
+    if (response.metadata?.aiText) {
+      metadata.aiText = true;
+    }
+
     if (response.data?.options) {
       metadata.options = JSON.parse(JSON.stringify(response.data.options));
     }

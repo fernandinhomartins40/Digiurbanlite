@@ -9,6 +9,8 @@ import { detectReservedAction } from '../ReservedKeywords';
 import { CitizenSelfService, SELF_SERVICE_STAGES, SelfServiceTool } from './CitizenSelfService';
 import { AiArea, AiCallContext, areaOfService, isBlockedForAi, knownFromForm } from './privacy';
 import { botConfig, botFaqs, botMenuOptions, ensureBotKnowledge } from './botKnowledge';
+import { FieldDef, FieldValue, exactOption, fold, hasPhrase, matchOption, optionLabel, optionValueOf, parseField } from './fieldValues';
+import { neutralizeLinks } from './safeLinks';
 
 const QUICK_ACTIONS: MenuOption[] = [
   { id: 'solicitar_servico', label: 'Solicitar servico', description: 'Abrir uma nova solicitacao guiada' },
@@ -94,7 +96,7 @@ const PROFILE_EXACT = ['perfil', 'meu_perfil', 'dados', 'cadastro'];
 const DOCUMENT_PATTERNS = ['meus documentos', 'meus arquivos', 'documentos enviados', 'arquivos enviados', 'meus anexos'];
 const DOCUMENT_EXACT = ['documentos', 'documento', 'arquivos', 'anexos', 'meus_documentos'];
 const PENDING_PATTERNS = ['pendencias', 'pendencia', 'minhas pendencias', 'pendencia do protocolo', 'pendencias do protocolo', 'resolver pendencia'];
-const SERVICE_PATTERNS = ['solicitar servico', 'servico', 'servicos', 'abrir solicitacao', 'nova solicitacao', 'novo protocolo', 'quero solicitar', 'pedido', 'solicitacao', 'chamado', 'criar chamado'];
+const SERVICE_PATTERNS = ['solicitar servico', 'servico', 'servicos', 'abrir solicitacao', 'nova solicitacao', 'novo protocolo', 'quero solicitar', 'pedido', 'solicitacao', 'chamado', 'criar chamado', 'pedidos', 'solicitacoes', 'chamados'];
 const DEPARTMENT_PATTERNS = ['secretaria', 'secretarias', 'explorar secretaria', 'explorar por secretaria', 'navegar por secretaria'];
 const FAMILY_PATTERNS = ['minha familia', 'meus dependentes', 'meus familiares', 'composicao familiar'];
 const FAMILY_EXACT = ['familia', 'minha_familia', 'dependentes'];
@@ -102,7 +104,7 @@ const NOTIFICATION_PATTERNS = ['minhas notificacoes', 'meus avisos', 'ver avisos
 const NOTIFICATION_EXACT = ['notificacoes', 'notificacao', 'avisos', 'comunicados'];
 const EVALUATION_PATTERNS = ['avaliar atendimento', 'avaliar o atendimento', 'avaliar meu pedido', 'nota do atendimento', 'dar uma nota', 'pesquisa de satisfacao'];
 const EVALUATION_EXACT = ['avaliacao', 'avaliar', 'satisfacao'];
-const YES_PATTERNS = ['sim', 'confirmar', 'confirmo', 'ok', 'pode enviar', 'prosseguir'];
+const YES_PATTERNS = ['sim', 'confirmar', 'confirmo', 'confirmado', 'ok', 'pode enviar', 'prosseguir'];
 const NO_PATTERNS = ['nao', 'não', 'cancelar', 'corrigir', 'voltar', 'outro'];
 
 const CORRECTION_PATTERNS = ['corrigir', 'corrija', 'alterar', 'altere', 'mudar', 'trocar', 'na verdade', 'o correto', 'esta errado', 'está errado', 'errei'];
@@ -115,7 +117,13 @@ const FREE_TEXT_STAGES: CitizenAiStage[] = ['triage', 'awaiting_request_mode', '
 const REQUEST_STAGES: CitizenAiStage[] = ['collecting_fields', 'awaiting_documents', 'awaiting_review_confirmation', 'awaiting_correction_field'];
 
 type ExecutionLike = FlowExecution & { flow?: { id: string; name: string } | null };
-type FieldDef = { id: string; label: string; type?: string; required?: boolean; options?: Array<{ id?: string; label?: string; value?: string }> };
+
+const DESCRIPTION_FIELD: FieldDef = { id: 'description', label: 'Descricao da solicitacao', type: 'textarea', required: true };
+/** Etapas em que a pessoa responde com texto próprio: palavra solta no meio da frase não é comando */
+const ANSWER_STAGES: CitizenAiStage[] = ['collecting_fields', 'awaiting_correction_field', 'awaiting_protocol_pending_text_resolution', 'profile_collect', 'evaluation_comment'];
+/** Palavras que só formam o comando "quero abrir um pedido"; sobrando outra, a frase já diz o que a pessoa quer */
+const SERVICE_COMMAND_WORDS = new Set('solicitar servico servicos abrir solicitacao solicitacoes nova novo protocolo quero queria gostaria preciso pedido pedidos chamado chamados criar fazer registrar pedir um uma uns umas algum alguma outro outra de do da para pra a o os as me por favor na no prefeitura como eu ver'.split(' '));
+const BACK_ACTION: MenuOption = { id: 'voltar_menu', label: 'Voltar ao menu', description: 'Sair deste pedido' };
 
 export class CitizenAiOrchestrator {
   private readonly stateManager = new FlowStateManager();
@@ -162,6 +170,12 @@ export class CitizenAiOrchestrator {
       session = { ...session, recentTexts: [...history, message].slice(-3) };
     }
 
+    // Resposta igual a uma opção do campo atual vale como resposta, mesmo que a
+    // palavra também seja um comando ("Serviços", "Servidor", "Inicial")
+    if (session.stage === 'collecting_fields' && exactOption(message, this.currentField(session)?.options)) {
+      return this.handleFieldCollection(execution, session, message);
+    }
+
     // ── Palavras reservadas globais (prioridade máxima) ──────────────────────
     const reservedAction = detectReservedAction(message);
 
@@ -202,6 +216,8 @@ export class CitizenAiOrchestrator {
     }
 
     if (reservedAction === 'help') {
+      // no meio de um pedido, explica a pergunta atual em vez de sair e perder os dados
+      if (this.isFlowLockedStage(session.stage)) return this.lockedHelp(execution, session);
       return this.selfService(execution).enter('ajuda', session);
     }
 
@@ -215,7 +231,7 @@ export class CitizenAiOrchestrator {
 
     // Pedido explícito de atendente vale em QUALQUER etapa (antes só na tela
     // inicial; no meio de um pedido o bot respondia "não consegui entender").
-    if (session.stage !== 'paused_human' && this.isDirectHumanRequest(message)) {
+    if (session.stage !== 'paused_human' && this.isDirectHumanRequest(message, ANSWER_STAGES.includes(session.stage))) {
       return this.requestHuman(execution, { ...session, lastIntent: 'atendimento_humano' });
     }
 
@@ -273,12 +289,12 @@ export class CitizenAiOrchestrator {
     if (session.stage === 'awaiting_protocol_pending_selection') return this.handleProtocolPendingSelection(execution, session, message);
     if (session.stage === 'awaiting_protocol_pending_text_resolution') return this.handleProtocolPendingTextResolution(execution, session, message);
     if (session.stage === 'awaiting_protocol_pending_document_upload') {
-      return { session, response: { message: 'Estou aguardando o envio do documento solicitado para resolver a pendencia.', messageType: 'text', metadata: this.meta(execution, session, true) } };
+      return { session, response: this.buildPendingUploadPrompt(execution, session, 'Estou aguardando o envio do documento solicitado para resolver a pendencia.') };
     }
     if (session.stage === 'collecting_fields') return this.handleFieldCollection(execution, session, message);
     if (session.stage === 'awaiting_review_confirmation') return this.handleReviewConfirmation(execution, session, message);
     if (session.stage === 'awaiting_correction_field') return this.handleCorrectionFieldSelection(execution, session, message);
-    if (session.stage === 'awaiting_documents') return { session, response: { message: 'Ainda estou aguardando o envio dos documentos obrigatorios.', messageType: 'text', metadata: this.meta(execution, session, true) } };
+    if (session.stage === 'awaiting_documents') return this.handleDocumentsText(execution, session, message);
     if (session.stage === 'paused_human') return { session, response: { message: 'Sua conversa esta pausada para atendimento humano. Aguarde um servidor assumir.', messageType: 'text', metadata: this.meta(execution, session, false, { paused: true }) } };
 
     return this.handleTriage(execution, session, message, history);
@@ -707,7 +723,7 @@ export class CitizenAiOrchestrator {
       serviceName: String(schemaResult.service?.name || 'servico'),
       fields: questions,
     }) : null;
-    const collectedFormData = extraction?.values || {};
+    const collectedFormData = this.validValues(questions, extraction?.values);
     const pendingFieldIds = questions.filter((f) => f.required !== false).map((f) => f.id).filter((id) => collectedFormData[id] === undefined);
 
     const next: CitizenAiSessionState = {
@@ -722,7 +738,9 @@ export class CitizenAiOrchestrator {
       collectedFormData,
       pendingFieldIds,
       description: extraction?.description || (questions.length === 0 && userMessage.length >= 10 ? userMessage : undefined), // nunca herda a descrição de um pedido anterior
-      uploadedDocuments: session.uploadedDocuments || [],
+      uploadedDocuments: [], // nunca herda os arquivos de um pedido anterior
+      documentsSkipped: undefined,
+      fieldMisses: undefined,
     };
 
     if (pendingFieldIds.length > 0) {
@@ -741,34 +759,28 @@ export class CitizenAiOrchestrator {
       return { session: next, response: this.buildDescriptionPrompt(execution, next) };
     }
 
-    if (schemaResult.requiresDocuments) {
-      const docsSession = this.withStage(next, 'awaiting_documents');
-      await this.persistSession(execution.id, docsSession);
-      return { session: docsSession, response: this.buildUploadPrompt(execution, docsSession) };
-    }
-
-    const reviewSession = this.withStage(next, 'awaiting_review_confirmation');
-    reviewSession.reviewText = await this.buildReviewText(execution, reviewSession);
-    await this.persistSession(execution.id, reviewSession);
-    return { session: reviewSession, response: this.buildReviewResponse(execution, reviewSession) };
+    return this.finishCollectionStep(execution, next);
   }
 
   private async handleFieldCollection(execution: FlowExecution, session: CitizenAiSessionState, userMessage: string): Promise<CitizenAiDecision> {
-    const questions = Array.isArray(session.formSchemaData?.questions) ? session.formSchemaData?.questions as FieldDef[] : [];
-    const currentFieldId = session.currentFieldId || session.pendingFieldIds?.[0];
-    const currentField = currentFieldId === 'description' ? { id: 'description', label: 'Descricao da solicitacao', type: 'textarea', required: true } : questions.find((field) => field.id === currentFieldId);
+    const questions = this.getFormQuestions(session);
+    const currentField = this.currentField(session);
     if (!currentField) {
       const reset = this.withStage(session, 'triage');
       await this.persistSession(execution.id, reset);
       return { session: reset, response: this.buildWelcomeResponse(execution, reset) };
     }
 
-    if (this.isCorrectionRequest(userMessage)) {
+    const isOption = Boolean(exactOption(userMessage, currentField.options));
+    if (!isOption && this.isCorrectionWhileAnswering(session, userMessage)) {
       const corrected = await this.applyInlineCorrection(execution, session, userMessage, currentField.id);
       if (corrected) return corrected;
+      const waitCorrection = this.withStage(session, 'awaiting_correction_field');
+      await this.persistSession(execution.id, waitCorrection);
+      return { session: waitCorrection, response: this.buildCorrectionMenu(execution, waitCorrection, 'Qual informacao voce quer corrigir?') };
     }
 
-    if (this.isCompetingGlobalIntent(userMessage)) {
+    if (!isOption && this.isCompetingGlobalIntent(userMessage)) {
       return {
         session,
         response: {
@@ -778,6 +790,10 @@ export class CitizenAiOrchestrator {
           metadata: this.meta(execution, session, true),
         },
       };
+    }
+
+    if (currentField.required === false && ['pular', 'nenhum', 'nenhuma', 'nao tenho', 'deixar em branco'].includes(fold(userMessage))) {
+      return this.finishCollectionStep(execution, { ...session, pendingFieldIds: (session.pendingFieldIds || []).filter((id) => id !== currentField.id) });
     }
 
     if (currentField.id === 'description') {
@@ -801,7 +817,7 @@ export class CitizenAiOrchestrator {
         fields: pendingFields.slice(0, 8),
         currentQuestion: currentField.label,
       });
-      const filled = Object.entries(multi?.values || {}).filter(([id, v]) => pendingFields.some((f) => f.id === id) && v !== undefined && v !== null && v !== '');
+      const filled = Object.entries(this.validValues(pendingFields, multi?.values));
       if (filled.length > 1 || (filled.length === 1 && filled[0][0] === currentField.id)) {
         const values = Object.fromEntries(filled);
         const next: CitizenAiSessionState = {
@@ -815,41 +831,144 @@ export class CitizenAiOrchestrator {
       }
     }
 
-    const parsedValue = this.parseFieldValue(currentField, userMessage);
-    if (parsedValue === undefined) this.stats.aiTurns += 1;
-    const extraction = parsedValue === undefined ? await citizenAiClient.extractFields({
+    const parsed = parseField(currentField, userMessage);
+    if (!parsed.ok) this.stats.aiTurns += 1;
+    const extraction = !parsed.ok ? await citizenAiClient.extractFields({
       ...this.aiContext(execution, session),
       message: userMessage,
       serviceName: session.selectedServiceName || 'servico',
       fields: [currentField],
     }) : null;
-    const value = parsedValue !== undefined ? parsedValue : extraction?.values?.[currentField.id];
-    if (value === undefined || value === null || value === '') return { session, response: this.buildFieldPrompt(execution, session, currentField, 'Nao consegui preencher esse dado com seguranca.') };
+    // o que a IA devolve passa pela mesma conferência
+    const value = parsed.ok ? parsed.value : this.validValues([currentField], extraction?.values)[currentField.id];
+    if (value === undefined) return this.askAgain(execution, session, currentField, parsed.ok ? '' : parsed.reason);
 
     const next: CitizenAiSessionState = { ...session, collectedFormData: { ...(session.collectedFormData || {}), [currentField.id]: value }, currentFieldId: undefined, currentFieldLabel: undefined, pendingFieldIds: (session.pendingFieldIds || []).filter((fieldId) => fieldId !== currentField.id) };
     return this.finishCollectionStep(execution, next);
   }
 
-  private async finishCollectionStep(execution: FlowExecution, session: CitizenAiSessionState): Promise<CitizenAiDecision> {
-    const questions = Array.isArray(session.formSchemaData?.questions) ? session.formSchemaData?.questions as FieldDef[] : [];
+  /** Próximo passo do pedido: campo que falta, documentos ou revisão */
+  private async finishCollectionStep(execution: FlowExecution, session: CitizenAiSessionState, prefix?: string): Promise<CitizenAiDecision> {
+    session = { ...session, fieldMisses: undefined };
     if (session.pendingFieldIds && session.pendingFieldIds.length > 0) {
-      const nextFieldId = session.pendingFieldIds[0];
-      const nextField = nextFieldId === 'description' ? { id: 'description', label: 'Descricao da solicitacao', type: 'textarea', required: true } : questions.find((field) => field.id === nextFieldId);
-      const next: CitizenAiSessionState = { ...session, stage: 'collecting_fields', currentFieldId: nextField?.id, currentFieldLabel: nextField?.label };
+      const next: CitizenAiSessionState = { ...session, stage: 'collecting_fields', currentFieldId: session.pendingFieldIds[0] };
+      const nextField = this.currentField(next);
+      next.currentFieldLabel = nextField?.label;
       await this.persistSession(execution.id, next);
-      return { session: next, response: this.buildFieldPrompt(execution, next, nextField) };
+      return { session: next, response: this.buildFieldPrompt(execution, next, nextField, prefix) };
     }
 
-    if (session.formSchemaData?.requiresDocuments) {
+    if (this.needsDocuments(session)) {
       const docsSession = this.withStage(session, 'awaiting_documents');
       await this.persistSession(execution.id, docsSession);
-      return { session: docsSession, response: this.buildUploadPrompt(execution, docsSession) };
+      return { session: docsSession, response: this.buildUploadPrompt(execution, docsSession, prefix) };
     }
 
     const reviewSession = this.withStage(session, 'awaiting_review_confirmation');
     reviewSession.reviewText = await this.buildReviewText(execution, reviewSession);
     await this.persistSession(execution.id, reviewSession);
-    return { session: reviewSession, response: this.buildReviewResponse(execution, reviewSession) };
+    return { session: reviewSession, response: this.buildReviewResponse(execution, reviewSession, prefix && `${prefix} Revise novamente antes de enviar.`) };
+  }
+
+  private currentField(session: CitizenAiSessionState): FieldDef | undefined {
+    const id = session.currentFieldId || session.pendingFieldIds?.[0];
+    return id === 'description' && !this.getFormQuestions(session).some((f) => f.id === id) ? DESCRIPTION_FIELD : this.getFormQuestions(session).find((field) => field.id === id);
+  }
+
+  /** Só os valores que existem na lista ou são possíveis para o campo (respostas da IA) */
+  private validValues(fields: FieldDef[], values: unknown): Record<string, FieldValue> {
+    const out: Record<string, FieldValue> = {};
+    if (!values || typeof values !== 'object') return out;
+    for (const field of fields) {
+      const raw = (values as Record<string, unknown>)[field.id];
+      if (raw === undefined || raw === null || raw === '') continue;
+      const parsed = parseField(field, raw, { fromAi: true });
+      if (parsed.ok) out[field.id] = parsed.value;
+    }
+    return out;
+  }
+
+  /** Resposta que não serve: diz o que falta e pergunta de novo; na 2ª vez oferece saída */
+  private async askAgain(execution: FlowExecution, session: CitizenAiSessionState, field: FieldDef, reason: string): Promise<CitizenAiDecision> {
+    const next: CitizenAiSessionState = { ...session, fieldMisses: (session.fieldMisses || 0) + 1 };
+    await this.persistSession(execution.id, next);
+    return { session: next, response: this.withExits(this.buildFieldPrompt(execution, next, field, reason), next.fieldMisses! >= 2) };
+  }
+
+  private withExits(prompt: BotResponse, show: boolean): BotResponse {
+    if (!show) return prompt;
+    const options = Array.isArray(prompt.data?.options) ? prompt.data.options as MenuOption[] : [];
+    return {
+      ...prompt,
+      message: `${prompt.message}\n\nSe preferir, posso chamar um atendente ou voltar ao menu.`,
+      messageType: 'menu',
+      data: { ...(prompt.data || {}), options: [...options, HUMAN_ACTION, BACK_ACTION] },
+    };
+  }
+
+  /** "Ajuda", "não sei", "não entendi" no meio de um pedido: fica no pedido e mostra as saídas */
+  private lockedHelp(execution: FlowExecution, session: CitizenAiSessionState): CitizenAiDecision {
+    if (session.stage === 'collecting_fields') {
+      const field = this.currentField(session);
+      const hint = field?.placeholder ? ` ${field.placeholder}` : '';
+      return { session, response: this.withExits(this.buildFieldPrompt(execution, session, field, `Sem problema, seus dados estao guardados.${hint}`), true) };
+    }
+    if (session.stage === 'awaiting_documents') return { session, response: this.buildUploadPrompt(execution, session) };
+    if (session.stage === 'awaiting_protocol_pending_document_upload') return { session, response: this.buildPendingUploadPrompt(execution, session, this.buildLockedHelpMessage(session)) };
+    return {
+      session,
+      response: {
+        message: this.buildLockedHelpMessage(session),
+        messageType: 'menu',
+        data: {
+          options: [
+            { id: 'continuar', label: 'Continuar', description: 'Permanecer neste atendimento' },
+            ...(REQUEST_STAGES.includes(session.stage) ? [{ id: 'corrigir', label: 'Corrigir dados', description: 'Alterar informacoes coletadas' }] : []),
+            HUMAN_ACTION,
+            { id: 'voltar_menu', label: 'Voltar ao menu', description: 'Encerrar este fluxo e voltar ao inicio' },
+          ],
+        },
+        metadata: this.meta(execution, session, true),
+      },
+    };
+  }
+
+  /** Falta enviar documento? Voltar de uma correção não pede de novo o que já foi enviado */
+  private needsDocuments(session: CitizenAiSessionState): boolean {
+    if (!session.formSchemaData?.requiresDocuments || session.documentsSkipped) return false;
+    const uploaded = session.uploadedDocuments || [];
+    const required = this.getRequiredDocuments(session).filter((doc) => doc.required !== false);
+    if (!required.length) return !uploaded.length;
+    return required.some((doc) => !uploaded.some((file) => this.matchesRequiredDocument(file, doc)));
+  }
+
+  /** Texto enquanto espera os documentos: mostra o envio de novo (só o da última mensagem funciona) */
+  private async handleDocumentsText(execution: FlowExecution, session: CitizenAiSessionState, message: string): Promise<CitizenAiDecision> {
+    if (this.isCorrectionRequest(message)) {
+      const waitCorrection = this.withStage(session, 'awaiting_correction_field');
+      await this.persistSession(execution.id, waitCorrection);
+      return { session: waitCorrection, response: this.buildCorrectionMenu(execution, waitCorrection, 'Qual informacao voce quer corrigir?') };
+    }
+    const optional = !this.getRequiredDocuments(session).some((doc) => doc.required !== false);
+    if (optional && ['pular', 'nao tenho', 'sem documentos', 'nao'].includes(fold(message))) {
+      return this.finishCollectionStep(execution, { ...session, documentsSkipped: true });
+    }
+    return { session, response: this.buildUploadPrompt(execution, session, 'Ainda estou aguardando os documentos.') };
+  }
+
+  private buildPendingUploadPrompt(execution: FlowExecution, session: CitizenAiSessionState, message: string): BotResponse {
+    const requests = Array.isArray(session.currentPendingDocumentRequests) ? session.currentPendingDocumentRequests as Array<Record<string, any>> : [];
+    const requiredDocuments = requests.map((document, index) => ({
+      id: String(document.id || document.documentId || `pending-doc-${index}`),
+      name: String(document.label || document.documentType || document.id || `Documento ${index + 1}`),
+      required: document.required !== false,
+    }));
+    return {
+      message,
+      messageType: 'upload',
+      data: { uploadConfig: { ...this.getUploadConfig(), text: 'Envie os documentos solicitados', maxFiles: Math.max(requiredDocuments.length, 1), saveAs: 'pendingDocument' }, requiredDocuments } as any,
+      metadata: this.meta(execution, session, true),
+    };
   }
 
   private async handleReviewConfirmation(execution: FlowExecution, session: CitizenAiSessionState, userMessage: string): Promise<CitizenAiDecision> {
@@ -878,7 +997,7 @@ export class CitizenAiOrchestrator {
     }
 
     const createResult = await this.runAction('createProtocol', { serviceId: session.selectedServiceId, description: session.description, formData: session.collectedFormData, documents: session.uploadedDocuments }, execution, session);
-    if (createResult.success === false || !createResult.protocol) return { session, response: { message: typeof createResult.error === 'string' ? createResult.error : 'Nao foi possivel criar o protocolo agora.', messageType: 'text', metadata: this.meta(execution, session, true) } };
+    if (createResult.success === false || !createResult.protocol) return { session, response: { message: typeof createResult.error === 'string' ? createResult.error : 'Nao foi possivel criar o protocolo agora.', messageType: 'menu', data: { options: [{ id: 'confirmar', label: 'Tentar de novo', description: 'Enviar outra vez' }, { id: 'corrigir', label: 'Corrigir dados', description: 'Revisar o que foi informado' }, HUMAN_ACTION, BACK_ACTION] }, metadata: this.meta(execution, session, true) } };
 
     this.stats.protocolsCreated += 1;
     const protocol = createResult.protocol as Record<string, any>;
@@ -1433,10 +1552,7 @@ export class CitizenAiOrchestrator {
   private async handleCorrectionFieldSelection(execution: FlowExecution, session: CitizenAiSessionState, userMessage: string): Promise<CitizenAiDecision> {
     const normalized = this.normalize(userMessage);
     if (this.matchesAny(normalized, YES_PATTERNS)) {
-      const reviewSession = this.withStage(session, 'awaiting_review_confirmation');
-      reviewSession.reviewText = await this.buildReviewText(execution, reviewSession);
-      await this.persistSession(execution.id, reviewSession);
-      return { session: reviewSession, response: this.buildReviewResponse(execution, reviewSession) };
+      return this.finishCollectionStep(execution, { ...session, pendingFieldIds: this.buildRequiredPendingFieldIds(session) });
     }
 
     const correction = await this.applyInlineCorrection(execution, session, userMessage);
@@ -1447,34 +1563,42 @@ export class CitizenAiOrchestrator {
       return { session, response: this.buildCorrectionMenu(execution, session, 'Nao identifiquei qual dado deve mudar. Escolha uma opcao ou escreva, por exemplo: corrigir endereco para Rua Brasil, 100.') };
     }
 
+    return this.askCorrection(execution, session, field, `Certo, vamos corrigir ${field.label}.`);
+  }
+
+  /** Pergunta o novo valor sem perder os outros campos que ainda faltam */
+  private async askCorrection(execution: FlowExecution, session: CitizenAiSessionState, field: FieldDef, prefix: string): Promise<CitizenAiDecision> {
     const next: CitizenAiSessionState = {
       ...session,
       stage: 'collecting_fields',
       currentFieldId: field.id,
       currentFieldLabel: field.label,
-      pendingFieldIds: [field.id],
+      pendingFieldIds: [field.id, ...this.buildRequiredPendingFieldIds(session).filter((id) => id !== field.id)],
       awaitingCorrectionFieldId: undefined,
       awaitingCorrectionFieldLabel: undefined,
+      fieldMisses: undefined,
     };
     await this.persistSession(execution.id, next);
-    return { session: next, response: this.buildFieldPrompt(execution, next, field, `Certo, vamos corrigir ${field.label}.`) };
+    return { session: next, response: this.buildFieldPrompt(execution, next, field, prefix) };
   }
 
   private async applyInlineCorrection(execution: FlowExecution, session: CitizenAiSessionState, userMessage: string, fallbackFieldId?: string): Promise<CitizenAiDecision | null> {
-    const questions = this.getFormQuestions(session);
     const correctableFields = this.getCorrectableFields(session);
-    const matchedField = this.findCorrectableField(session, userMessage) || correctableFields.find((field) => field.id === fallbackFieldId);
+    const named = this.findCorrectableField(session, userMessage);
+    const matchedField = named || correctableFields.find((field) => field.id === fallbackFieldId);
 
     let fieldId = matchedField?.id;
-    let value: string | number | boolean | string[] | undefined;
+    let value: FieldValue | undefined;
     let description: string | undefined;
+    let refused: string | undefined;
+    const read = (field: FieldDef | undefined, raw: unknown, fromAi: boolean): FieldValue | undefined => {
+      if (!field || raw === undefined || raw === null || raw === '') return undefined;
+      const parsed = parseField(field, raw, { fromAi });
+      if (!parsed.ok) refused = parsed.reason;
+      return parsed.ok ? parsed.value : undefined;
+    };
 
-    const explicitValue = this.extractCorrectionValue(userMessage);
-    if (matchedField && explicitValue) {
-      value = matchedField.id === 'description'
-        ? explicitValue
-        : this.parseFieldValue(matchedField, explicitValue) ?? explicitValue;
-    }
+    value = read(matchedField, this.extractCorrectionValue(userMessage), false);
 
     if ((!fieldId || value === undefined) && citizenAiClient.available()) {
       this.stats.aiTurns += 1;
@@ -1485,55 +1609,38 @@ export class CitizenAiOrchestrator {
         sessionContext: this.buildSessionContext(session),
       });
       if (aiCorrection && aiCorrection.confidence >= 0.55) {
-        fieldId = fieldId || aiCorrection.fieldId;
-        value = value ?? aiCorrection.value;
+        // o valor lido pela IA só serve para o campo que ela apontou
+        if (!fieldId || fieldId === aiCorrection.fieldId) {
+          fieldId = fieldId || aiCorrection.fieldId;
+          value = value ?? read(correctableFields.find((field) => field.id === fieldId), aiCorrection.value, true);
+        }
         description = aiCorrection.description;
       }
     }
 
-    if ((!fieldId || value === undefined) && description) {
+    if (!fieldId && description) {
       fieldId = 'description';
       value = description;
     }
 
     const targetField = correctableFields.find((field) => field.id === fieldId);
-    if (!targetField || value === undefined || value === null || value === '') return null;
-
-    const normalizedValue = targetField.id === 'description'
-      ? String(value).trim()
-      : this.parseFieldValue(targetField, String(value)) ?? value;
-
-    const updated: CitizenAiSessionState = targetField.id === 'description'
-      ? { ...session, description: String(normalizedValue).trim(), awaitingCorrectionFieldId: undefined, awaitingCorrectionFieldLabel: undefined }
-      : {
-          ...session,
-          collectedFormData: { ...(session.collectedFormData || {}), [targetField.id]: normalizedValue },
-          pendingFieldIds: (session.pendingFieldIds || []).filter((id) => id !== targetField.id),
-          currentFieldId: undefined,
-          currentFieldLabel: undefined,
-          awaitingCorrectionFieldId: undefined,
-          awaitingCorrectionFieldLabel: undefined,
-        };
-
-    const reviewSession = this.withStage(updated, this.buildRequiredPendingFieldIds(updated).length > 0 ? 'collecting_fields' : 'awaiting_review_confirmation');
-    if (reviewSession.stage === 'collecting_fields') {
-      const nextFieldId = this.buildRequiredPendingFieldIds(reviewSession)[0];
-      const nextField = nextFieldId === 'description'
-        ? { id: 'description', label: 'Descricao da solicitacao', type: 'textarea', required: true }
-        : questions.find((field) => field.id === nextFieldId);
-      reviewSession.pendingFieldIds = this.buildRequiredPendingFieldIds(reviewSession);
-      reviewSession.currentFieldId = nextField?.id;
-      reviewSession.currentFieldLabel = nextField?.label;
-      await this.persistSession(execution.id, reviewSession);
-      return { session: reviewSession, response: this.buildFieldPrompt(execution, reviewSession, nextField, `${targetField.label} atualizado.`) };
+    if (!targetField) return null;
+    if (value === undefined || value === '') {
+      // sabe qual dado, mas não o valor (ou o valor não serve): pergunta esse dado
+      return refused || named || fieldId !== fallbackFieldId ? this.askCorrection(execution, session, targetField, refused || `Certo, vamos corrigir ${targetField.label}.`) : null;
     }
 
-    reviewSession.reviewText = await this.buildReviewText(execution, reviewSession);
-    await this.persistSession(execution.id, reviewSession);
-    return {
-      session: reviewSession,
-      response: this.buildReviewResponse(execution, reviewSession, `${targetField.label} atualizado. Revise novamente antes de enviar.`),
+    const updated: CitizenAiSessionState = {
+      ...session,
+      ...(targetField === DESCRIPTION_FIELD
+        ? { description: String(value).trim() }
+        : { collectedFormData: { ...(session.collectedFormData || {}), [targetField.id]: value } }),
+      currentFieldId: undefined,
+      currentFieldLabel: undefined,
+      awaitingCorrectionFieldId: undefined,
+      awaitingCorrectionFieldLabel: undefined,
     };
+    return this.finishCollectionStep(execution, { ...updated, pendingFieldIds: this.buildRequiredPendingFieldIds(updated) }, `${targetField.label} atualizado.`);
   }
 
   private async buildReviewText(execution: FlowExecution, session: CitizenAiSessionState): Promise<string> {
@@ -1569,10 +1676,12 @@ export class CitizenAiOrchestrator {
     };
   }
 
-  private buildUploadPrompt(execution: FlowExecution, session: CitizenAiSessionState): BotResponse {
-    const uploadConfig = this.getUploadConfig();
+  private buildUploadPrompt(execution: FlowExecution, session: CitizenAiSessionState, prefix?: string): BotResponse {
     const requiredDocuments = this.getRequiredDocuments(session);
-    return { message: 'Este servico exige documentos obrigatorios. Envie os arquivos para concluir a abertura do protocolo.', messageType: 'upload', data: { uploadConfig, requiredDocuments } as any, metadata: this.meta(execution, session, true, { uploadConfig, requiredDocuments }) };
+    const optional = !requiredDocuments.some((doc) => doc.required !== false);
+    const uploadConfig = { ...this.getUploadConfig(), allowSkip: optional };
+    const text = optional ? 'Se tiver documentos ou fotos, envie agora. Se nao tiver, escreva pular.' : 'Este servico exige documentos obrigatorios. Envie os arquivos para concluir a abertura do protocolo.';
+    return { message: `${prefix ? `${prefix}\n\n` : ''}${text}`, messageType: 'upload', data: { uploadConfig, requiredDocuments } as any, metadata: this.meta(execution, session, true, { uploadConfig, requiredDocuments }) };
   }
 
   private buildFieldPrompt(execution: FlowExecution, session: CitizenAiSessionState, field?: FieldDef, prefix?: string): BotResponse {
@@ -1580,14 +1689,14 @@ export class CitizenAiOrchestrator {
     if (Array.isArray(field.options) && field.options.length > 0) {
       if (field.type === 'multiselect') {
         // Para multi-select: lista numerada, cidadão digita números separados por vírgula
-        const numbered = field.options.map((opt, i) => `${i + 1}. ${String(opt.label || opt.id || opt.value)}`).join('\n');
+        const numbered = field.options.map((opt, i) => `${i + 1}. ${optionLabel(opt)}`).join('\n');
         return {
           message: `${prefix ? `${prefix}\n\n` : ''}${field.label}${field.required === false ? ' (opcional)' : ''}:\n\n${numbered}\n\nDigite os numeros das opcoes desejadas separados por virgula (ex: 1, 3).`,
           messageType: 'text',
           metadata: this.meta(execution, session, true),
         };
       }
-      return { message: `${prefix ? `${prefix}\n\n` : ''}Informe ${field.label}. Se preferir, selecione uma das opcoes abaixo.`, messageType: 'menu', data: { options: field.options.map((option) => ({ id: String(option.id || option.value || option.label), label: String(option.label || option.value || option.id), description: field.label })) }, metadata: this.meta(execution, session, true) };
+      return { message: `${prefix ? `${prefix}\n\n` : ''}Informe ${field.label}. Se preferir, selecione uma das opcoes abaixo.`, messageType: 'menu', data: { options: field.options.map((option) => ({ id: optionValueOf(option), label: optionLabel(option), description: field.label })) }, metadata: this.meta(execution, session, true) };
     }
     return { message: `${prefix ? `${prefix}\n\n` : ''}Informe ${field.label}${field.required === false ? ' (opcional)' : ''}.`, messageType: 'text', metadata: this.meta(execution, session, true) };
   }
@@ -1619,12 +1728,7 @@ export class CitizenAiOrchestrator {
 
   private buildResumeResponse(execution: FlowExecution, session: CitizenAiSessionState): BotResponse {
     if (session.stage === 'collecting_fields') {
-      const questions = this.getFormQuestions(session);
-      const currentFieldId = session.currentFieldId || session.pendingFieldIds?.[0];
-      const currentField = currentFieldId === 'description'
-        ? { id: 'description', label: 'Descricao da solicitacao', type: 'textarea', required: true }
-        : questions.find((field) => field.id === currentFieldId);
-      return this.buildFieldPrompt(execution, session, currentField, `Vamos continuar ${session.selectedServiceName || 'sua solicitacao'} de onde paramos.`);
+      return this.buildFieldPrompt(execution, session, this.currentField(session), `Vamos continuar ${session.selectedServiceName || 'sua solicitacao'} de onde paramos.`);
     }
 
     if (session.stage === 'awaiting_review_confirmation') {
@@ -1719,7 +1823,7 @@ export class CitizenAiOrchestrator {
     // antes de "solicitação": "descrever_solicitacao" contém essa palavra e
     // virava "solicitar serviço" (o botão mostrava os cards de novo)
     if (normalized === 'descrever solicitacao' || normalized === 'descrever com minhas palavras' || normalized === 'descrever_solicitacao') return 'descrever_solicitacao';
-    if (this.matchesAny(normalized, SERVICE_PATTERNS)) return 'solicitar_servico';
+    if (this.isServiceCommand(normalized)) return 'solicitar_servico';
     if (this.matchesAny(normalized, DEPARTMENT_PATTERNS)) return 'explorar_secretarias';
     if (normalized === 'consultar protocolo' || normalized === 'consultar_protocolo') return 'consultar_protocolo';
     if (this.matchesIntent(normalized, PROFILE_PATTERNS, PROFILE_EXACT)) return 'meu_perfil';
@@ -1749,7 +1853,9 @@ export class CitizenAiOrchestrator {
     return exact.includes(v) || exact.includes(v.replace(/\s+/g, '_')) || this.matchesAny(v, phrases);
   }
 
-  private matchesAny(value: string, patterns: string[]): boolean { return patterns.some((pattern) => value.includes(this.normalize(pattern))); }
+  private matchesAny(value: string, patterns: string[]): boolean { return patterns.some((pattern) => hasPhrase(value, this.normalize(pattern))); }
+  /** Pedir um serviço sem dizer qual; "pedido de poda" já diz e vai para a busca */
+  private isServiceCommand(normalized: string): boolean { return this.matchesAny(normalized, SERVICE_PATTERNS) && normalized.split(' ').every((w) => SERVICE_COMMAND_WORDS.has(w)); }
   /**
    * Só saudação pura ("oi", "olá, bom dia", "oi tudo bem?"). Compara palavras inteiras —
    * antes "escola", "foi", "depois" contavam como "olá/oi" e o pedido virava menu.
@@ -1763,7 +1869,12 @@ export class CitizenAiOrchestrator {
   }
   private isHumanRequest(message: string): boolean { return this.matchesAny(this.normalize(message), HUMAN_PATTERNS); }
   /** Pedido explícito de pessoa (sem palavras soltas como "servidor"/"humano", que aparecem em pedidos comuns) */
-  private isDirectHumanRequest(message: string): boolean { return this.matchesAny(this.normalize(message), HUMAN_DIRECT_PATTERNS); }
+  private isDirectHumanRequest(message: string, answering = false): boolean {
+    const text = this.normalize(message);
+    // respondendo um campo, "atendente" pode ser parte da resposta ("loja com um atendente")
+    if (answering) return HUMAN_DIRECT_PATTERNS.includes(text) || (text.split(' ').length <= 8 && /\b(?:falar|chamar|chama|transferir|passar)\b.*\b(?:atendente|humano|pessoa|alguem)\b/.test(text));
+    return this.matchesAny(text, HUMAN_DIRECT_PATTERNS);
+  }
   private isAmbiguousTinyMessage(normalized: string): boolean { return ['sim', 'nao', 'ok', 'oi', 'ola', 'bom', 'boa', 'e', 'a', 'o'].includes(normalized); }
   private isUnknownProtocolReply(message: string): boolean { return this.matchesAny(this.normalize(message), ['nao sei', 'nao lembro', 'esqueci', 'nao tenho', 'nao lembro do numero']); }
   private extractProtocolNumber(message: string): string | undefined {
@@ -1981,50 +2092,7 @@ export class CitizenAiOrchestrator {
   }
 
   private findOptionByInput(input: string, options: MenuOption[]): MenuOption | undefined {
-    const normalized = this.normalize(input);
-    return options.find((option) => {
-      const optionId = this.normalize(String(option.id));
-      const optionLabel = this.normalize(String(option.label));
-      return normalized === optionId || normalized === optionLabel || optionLabel.includes(normalized) || normalized.includes(optionLabel);
-    });
-  }
-
-  private parseFieldValue(field: FieldDef, input: string): string | number | boolean | string[] | undefined {
-    const normalized = this.normalize(input);
-
-    // Multi-select: resolve números (ex: "1, 3") ou nomes para array de valores
-    if (field.type === 'multiselect' && Array.isArray(field.options) && field.options.length > 0) {
-      const parts = input.split(/[,;]+/).map(p => p.trim()).filter(Boolean);
-      const selected: string[] = [];
-      for (const part of parts) {
-        const asIndex = parseInt(part, 10);
-        if (!isNaN(asIndex) && asIndex >= 1 && asIndex <= field.options.length) {
-          const opt = field.options[asIndex - 1];
-          selected.push(String(opt.id || opt.label || opt.value));
-        } else {
-          const partNorm = this.normalize(part);
-          const matched = field.options.find(opt => {
-            const optLabel = this.normalize(String(opt.label || opt.id || opt.value || ''));
-            return optLabel === partNorm || optLabel.includes(partNorm) || partNorm.includes(optLabel);
-          });
-          if (matched) selected.push(String(matched.id || matched.label || matched.value));
-        }
-      }
-      return selected.length > 0 ? selected : undefined;
-    }
-
-    if (Array.isArray(field.options) && field.options.length > 0) {
-      const matched = field.options.find((option) => {
-        const optionId = this.normalize(String(option.id || option.value || option.label || ''));
-        const optionLabel = this.normalize(String(option.label || option.value || option.id || ''));
-        return normalized === optionId || normalized === optionLabel || optionLabel.includes(normalized) || normalized.includes(optionLabel);
-      });
-      if (matched) return String(matched.id || matched.value || matched.label);
-    }
-    if (field.type === 'boolean' || field.type === 'checkbox') { if (this.matchesAny(normalized, YES_PATTERNS)) return true; if (this.matchesAny(normalized, NO_PATTERNS)) return false; }
-    if (field.type === 'number') { const match = input.match(/\d+(?:[.,]\d+)?/); return match ? Number.parseFloat(match[0].replace(',', '.')) : undefined; }
-    if (field.type === 'date') return input.match(/\b\d{2}\/\d{2}\/\d{4}\b|\b\d{4}-\d{2}-\d{2}\b/)?.[0];
-    return input.trim() || undefined;
+    return matchOption(input, options);
   }
 
   private buildRequiredPendingFieldIds(session: CitizenAiSessionState): string[] {
@@ -2043,32 +2111,45 @@ export class CitizenAiOrchestrator {
     const fields = this.getFormQuestions(session);
     const hasDescription = Boolean(session.description || fields.length === 0);
     return hasDescription
-      ? [{ id: 'description', label: 'Descricao da solicitacao', type: 'textarea', required: true }, ...fields]
+      ? [DESCRIPTION_FIELD, ...fields]
       : fields;
   }
 
+  /** Campo citado na mensagem: pelo nome inteiro ou por uma palavra que só ele tem ("corrigir endereço") */
   private findCorrectableField(session: CitizenAiSessionState, input: string): FieldDef | undefined {
-    const normalized = this.normalize(input);
-    if (!normalized) return undefined;
-    return this.getCorrectableFields(session).find((field) => {
-      const fieldId = this.normalize(field.id);
-      const fieldLabel = this.normalize(field.label);
-      return normalized === fieldId ||
-        normalized === fieldLabel ||
-        normalized.includes(fieldLabel) ||
-        normalized.includes(fieldId);
-    });
+    const fields = this.getCorrectableFields(session);
+    const chosen = fields.find((field) => field.id === input.trim());
+    if (chosen) return chosen;
+    // o novo valor (depois de "para" ou ":") não diz qual é o campo
+    const text = fold(input.split(/\s+para\s+|:/i)[0]);
+    const whole = fields.filter((field) => hasPhrase(text, fold(field.label)) || hasPhrase(text, fold(field.id)));
+    if (whole.length) return whole.sort((a, b) => fold(b.label).length - fold(a.label).length)[0];
+    const words = text.split(' ').filter((w) => w.length >= 4 && !this.matchesAny(w, CORRECTION_PATTERNS));
+    const byWord = fields.filter((field) => fold(field.label).split(' ').some((w) => words.includes(w)));
+    return byWord.length === 1 ? byWord[0] : undefined;
   }
 
   private extractCorrectionValue(input: string): string | undefined {
-    const trimmed = input.trim();
+    const trimmed = input.trim().replace(/[\s,]*\bpor favor\b[.!]?/gi, '');
     const direct = trimmed.match(/\b(?:para|por|como|correto e|correto eh|correto é)\s+(.+)$/i)?.[1];
     if (direct?.trim()) return direct.trim();
-    const actually = trimmed.match(/\b(?:na verdade|o correto)\s+(?:e|eh|é)?\s*(.+)$/i)?.[1];
+    const actually = trimmed.match(/\b(?:na verdade|o correto)(?:\s+(?:eh|e|é)(?=\s))?\s+(.+)$/i)?.[1];
     if (actually?.trim()) return actually.trim();
     const colon = trimmed.match(/:\s*(.+)$/)?.[1];
     if (colon?.trim()) return colon.trim();
     return undefined;
+  }
+
+  /**
+   * Respondendo um campo, "trocar a lâmpada" ou "mudou o muro" é resposta. Só é
+   * correção quando cita um dado já preenchido pelo nome ou é um comando curto.
+   */
+  private isCorrectionWhileAnswering(session: CitizenAiSessionState, message: string): boolean {
+    if (!this.isCorrectionRequest(message)) return false;
+    const text = this.normalize(message);
+    if (/^(?:corrigir|corrija|errei|na verdade|o correto|quero corrigir|preciso corrigir|esta errado)\b/.test(text) && text.split(' ').length <= 5) return true;
+    const filled = session.collectedFormData || {};
+    return this.getFormQuestions(session).some((field) => filled[field.id] !== undefined && hasPhrase(fold(message), fold(field.label)));
   }
 
   private isCorrectionRequest(message: string): boolean {
@@ -2076,14 +2157,12 @@ export class CitizenAiOrchestrator {
   }
 
   private isCompetingGlobalIntent(message: string): boolean {
-    const normalized = this.normalize(message);
-    const intent = this.matchExplicitIntent(normalized);
-    return Boolean(
-      intent &&
-      !['descrever_solicitacao', 'voltar_menu'].includes(intent) &&
-      !this.matchesAny(normalized, YES_PATTERNS) &&
-      !this.matchesAny(normalized, NO_PATTERNS)
-    );
+    // só o comando sozinho: "em frente à secretaria" e "prestação de serviços" são respostas
+    const text = this.normalize(message).replace(/^(?:quero |queria |preciso |ver |abrir )+/, '');
+    const intent = this.matchExplicitIntent(text);
+    if (!intent || ['descrever_solicitacao', 'voltar_menu'].includes(intent)) return false;
+    return intent === 'solicitar_servico' || text === 'consultar protocolo' || [PROFILE_PATTERNS, PROFILE_EXACT, DOCUMENT_PATTERNS, PENDING_PATTERNS, HELP_PATTERNS, DEPARTMENT_PATTERNS]
+      .some((patterns) => patterns.some((pattern) => this.normalize(pattern) === text));
   }
 
   private isFlowLockedStage(stage: CitizenAiStage): boolean {
@@ -2101,31 +2180,24 @@ export class CitizenAiOrchestrator {
   private async handleLockedFlowShortcut(execution: FlowExecution, session: CitizenAiSessionState, message: string): Promise<CitizenAiDecision | null> {
     const normalized = this.normalize(message);
     if (!normalized) return null;
+    // "no início da rua" e "dúvida sobre a árvore" são respostas, não comandos
+    const command = normalized.replace(/^(?:quero|queria|pode|vamos) /, '');
+    const isCommand = (patterns: string[]) => patterns.some((p) => this.normalize(p) === command);
 
-    if (this.matchesAny(normalized, MENU_PATTERNS)) {
+    if (isCommand(MENU_PATTERNS)) {
       const next = this.withStage({ ...session, lastIntent: 'greeting' }, 'triage');
       await this.persistSession(execution.id, next);
       return { session: next, response: this.buildWelcomeResponse(execution, next) };
     }
 
-    if (this.matchesAny(normalized, CONTINUE_PATTERNS)) {
+    if (isCommand(CONTINUE_PATTERNS)) {
       return {
         session,
         response: this.buildResumeResponse(execution, session),
       };
     }
 
-    if (this.matchesAny(normalized, HELP_PATTERNS)) {
-      return {
-        session,
-        response: {
-          message: this.buildLockedHelpMessage(session),
-          messageType: 'menu',
-          data: { options: [{ id: 'continuar', label: 'Continuar', description: 'Permanecer neste atendimento' }, { id: 'corrigir', label: 'Corrigir dados', description: 'Alterar informacoes coletadas' }, { id: 'voltar_menu', label: 'Voltar ao menu', description: 'Encerrar este fluxo e voltar ao inicio' }] },
-          metadata: this.meta(execution, session, true),
-        },
-      };
-    }
+    if (isCommand(HELP_PATTERNS)) return this.lockedHelp(execution, session);
 
     return null;
   }
@@ -2212,6 +2284,7 @@ export class CitizenAiOrchestrator {
         ? 'Entendi sua necessidade, mas ainda preciso ligar isso a um servico correto. Posso buscar por secretaria ou voce pode descrever de outro jeito.'
         : 'Entendi sua mensagem, mas preciso escolher o melhor caminho para continuar. Posso abrir uma solicitacao, consultar protocolo ou navegar por secretaria.';
     let options = availableActions;
+    let aiText = false;
 
     if (citizenAiClient.available()) {
       this.stats.aiTurns += 1;
@@ -2225,7 +2298,8 @@ export class CitizenAiOrchestrator {
       });
 
       if (misses < 2 && guidance?.message && guidance.confidence >= 0.45) {
-        responseMessage = guidance.message;
+        responseMessage = neutralizeLinks(guidance.message);
+        aiText = true;
         if (guidance.suggestedActionIds.length > 0) {
           const suggested = availableActions.filter((action) => guidance.suggestedActionIds.includes(action.id));
           const remaining = availableActions.filter((action) => !guidance.suggestedActionIds.includes(action.id));
@@ -2241,7 +2315,7 @@ export class CitizenAiOrchestrator {
         message: responseMessage,
         messageType: 'menu',
         data: { options },
-        metadata: this.meta(execution, session, true),
+        metadata: this.meta(execution, session, true, aiText ? { aiText } : {}),
       },
     };
   }
@@ -2328,7 +2402,7 @@ export class CitizenAiOrchestrator {
       return { session: next, response: this.buildWelcomeResponse(execution, next) };
     }
 
-    if (this.matchesAny(normalized, SERVICE_PATTERNS)) {
+    if (this.isServiceCommand(normalized)) {
       const next: CitizenAiSessionState = {
         ...session,
         stage: 'awaiting_request_mode',

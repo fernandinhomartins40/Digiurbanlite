@@ -4,6 +4,7 @@
  * Substitui as chamadas diretas ao Prisma no ActionHandlers
  */
 
+import { displayValue } from './ai/fieldValues';
 import axios, { AxiosInstance } from 'axios';
 import { getBotTenantId } from './tenant-context';
 import { getServiceToken, withServiceToken } from '../utils/serviceToken';
@@ -475,11 +476,14 @@ export class DigiUrbanIntegration {
 
     // Card estruturado para renderização visual no frontend
     const formFields: Array<{ label: string; value: string }> = [];
+    const questions = Array.isArray(state.formSchemaData?.questions) ? state.formSchemaData.questions : [];
 
     for (const [key, value] of Object.entries(formData)) {
-      if (key === 'description' || key === 'descricao' || !value) continue;
-      const label = key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase()).trim();
-      formFields.push({ label, value: String(value) });
+      if (key === 'description' || key === 'descricao' || value === undefined || value === null || value === '') continue;
+      const question = questions.find((q: any) => q?.id === key);
+      const label = question?.label || key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase()).trim();
+      const option = question?.options?.find((o: any) => String(o.value ?? o.id ?? o.label) === String(value));
+      formFields.push({ label, value: option?.label && typeof value !== 'boolean' ? String(option.label) : displayValue(value) });
     }
 
     const reviewCard = {
