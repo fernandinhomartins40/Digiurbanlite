@@ -7,6 +7,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, X } from 'lucide-react';
+import { readAdSource, saveAdSource } from './ad-source';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '/api';
 
@@ -43,6 +44,7 @@ const TITLES: Record<LeadKind, { title: string; text: string; button: string }> 
 export function LeadDialogProvider({ children }: { children: React.ReactNode }) {
   const [kind, setKind] = useState<LeadKind | null>(null);
   const open = useCallback((k: LeadKind) => setKind(k), []);
+  useEffect(() => saveAdSource(window.location.search), []);
   return (
     <LeadContext.Provider value={open}>
       {children}
@@ -71,7 +73,7 @@ function LeadDialog({ kind, onClose }: { kind: LeadKind; onClose: () => void }) 
     setError(null);
     setStatus('sending');
     try {
-      await sendLead({ kind, ...form });
+      await sendLead({ kind, ...form, ...(kind === 'demo' ? readAdSource() : {}) });
       setStatus('sent');
     } catch (err: any) {
       setError(err.message);
@@ -127,6 +129,14 @@ function LeadDialog({ kind, onClose }: { kind: LeadKind; onClose: () => void }) 
               {status === 'sending' && <Loader2 className="h-4 w-4 animate-spin" />}
               {copy.button}
             </button>
+            {kind === 'demo' && (
+              <p className="text-[12px] leading-snug text-[#4a6291]">
+                Usamos seu contato para responder e para medir nossos anúncios na Meta.{' '}
+                <a href="/privacidade#demonstracao" className="underline">
+                  Saiba mais
+                </a>
+              </p>
+            )}
           </form>
         )}
       </div>

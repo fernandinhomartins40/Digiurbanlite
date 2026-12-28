@@ -19,6 +19,7 @@ import { LeadSource } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { runAsPlatform } from '../lib/tenant-context';
 import { LeadNotificationService } from '../lib/email/LeadNotificationService';
+import { notifyDemoToSalesPanel } from '../lib/sales-panel';
 import { convertLeadToService } from '../types';
 
 const router = Router();
@@ -45,6 +46,9 @@ const LeadSchema = z.object({
   message: text(2000).optional(),
   /** Armadilha: pessoas não veem este campo; robôs preenchem */
   website: z.string().optional(),
+  /** Anúncio que trouxe a pessoa (só o pedido de demonstração usa) */
+  fbc: text(300).optional(),
+  campaign: text(60).optional(),
 });
 
 const SOURCE: Record<'demo' | 'contact' | 'newsletter', LeadSource> = {
@@ -94,6 +98,10 @@ router.post('/', leadsLimiter, async (req: Request, res: Response) => {
       const payload = convertLeadToService(lead as any);
       const send = data.kind === 'demo' ? notifier.notifyDemoRequest(payload) : notifier.notifyContactForm(payload);
       send.catch((err) => console.warn('[LEADS] aviso por e-mail não enviado:', err?.message));
+    }
+
+    if (data.kind === 'demo') {
+      void notifyDemoToSalesPanel({ id: lead.id, email: data.email, phone: data.phone, fbc: data.fbc, campaign: data.campaign });
     }
 
     return res.status(201).json({ success: true });

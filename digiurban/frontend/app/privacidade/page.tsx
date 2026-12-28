@@ -12,11 +12,11 @@ export const metadata: Metadata = {
 /**
  * Política de privacidade (LGPD). Escrita a partir do que o sistema guarda de
  * fato (schema + serviços, 2026-11-10). Mudou o que o sistema coleta? Atualize
- * aqui e a data em LEGAL_UPDATED_AT.
+ * aqui e a data em `updated`, logo abaixo.
  */
 export default function PrivacidadePage() {
   return (
-    <LegalPage title="Política de privacidade" intro="Como os seus dados são usados no Portal do Cidadão e no app DigiUrban, explicado de forma simples.">
+    <LegalPage title="Política de privacidade" updated="28 de dezembro de 2026" intro="Como os seus dados são usados no Portal do Cidadão e no app DigiUrban, explicado de forma simples.">
       <p className="rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-900">{NOT_GOVERNMENT}</p>
 
       <h2 id="quem">1. Quem cuida dos seus dados</h2>
@@ -80,7 +80,10 @@ export default function PrivacidadePage() {
         <li>Enviar avisos sobre os seus pedidos por notificação, e-mail ou no chat do app.</li>
         <li>Biometria facial e assistente com inteligência artificial — somente com o seu consentimento (arts. 7º, I, e 11, I).</li>
       </ul>
-      <p>Não vendemos dados e não usamos os seus dados para publicidade.</p>
+      <p>
+        Não vendemos dados. Os dados de cidadãos e de servidores, os pedidos, os documentos e as conversas <strong>nunca</strong> são usados para
+        publicidade. A única medição de anúncios que fazemos é a de quem pede uma demonstração do Digiurban para a sua prefeitura (item 13).
+      </p>
 
       <h2 id="ia">4. Assistente com inteligência artificial</h2>
       <p>
@@ -131,6 +134,10 @@ export default function PrivacidadePage() {
         </li>
         <li>
           <strong>Funcionamento sem internet</strong>: o portal guarda uma cópia de telas e imagens no aparelho para abrir mais rápido.
+        </li>
+        <li>
+          <strong>Anúncio de origem</strong>, só na página de apresentação do Digiurban para prefeituras: se você chegou por um anúncio nosso, o
+          código dele fica no navegador por até 28 dias (item 13).
         </li>
       </ul>
       <p>Não usamos cookies de publicidade nem de rastreamento, nem ferramentas de análise de terceiros.</p>
@@ -205,6 +212,28 @@ export default function PrivacidadePage() {
       <p>
         Quando esta política mudar, a data no topo é atualizada. Mudanças importantes são avisadas no app.
       </p>
+
+      <h2 id="demonstracao">13. Pedido de demonstração (gestores de prefeituras)</h2>
+      <p>
+        Este item vale só para quem preenche o formulário “Solicitar uma demonstração” na página de apresentação do Digiurban. Não vale para o Portal
+        do Cidadão nem para o app. Aqui a controladora é a {COMPANY.name}.
+      </p>
+      <ul>
+        <li>
+          <strong>O que guardamos:</strong> nome, e-mail, telefone, cargo, município e a mensagem que você escrever, para responder e agendar a
+          demonstração (LGPD, art. 7º, V).
+        </li>
+        <li>
+          <strong>Medição de anúncios:</strong> para saber quais anúncios trazem pedidos, enviamos à Meta (Facebook e Instagram) o aviso de que houve
+          um pedido, com o seu e-mail, o seu telefone e o código do pedido em forma embaralhada (hash) e o código do anúncio. Base legal: legítimo
+          interesse (art. 7º, IX). Nome, cargo, município e mensagem não são enviados. A Meta pode tratar esses dados fora do Brasil, conforme a
+          política dela.
+        </li>
+        <li>
+          <strong>Não quer?</strong> Peça para se opor ou para apagar o seu contato em <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>, ou
+          fale com a gente por esse e-mail em vez de usar o formulário.
+        </li>
+      </ul>
     </LegalPage>
   )
 }

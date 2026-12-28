@@ -472,6 +472,8 @@ services:
 
       # Conector do super painel (secret FUSE_ADMIN_KEY do GitHub); vazia = desligado
       - FUSE_ADMIN_KEY=${FUSE_ADMIN_KEY:-}
+      # Painel de campanhas: só pedidos de demonstração da landing; vazia = desligado
+      - SALES_PANEL_KEY=${SALES_PANEL_KEY:-}
 
     volumes:
       - digiurban_uploads:/app/uploads

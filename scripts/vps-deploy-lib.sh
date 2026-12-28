@@ -237,6 +237,8 @@ MESSAGES_SERVICE_TOKEN=${messages_service_token}
 AI_SERVICE_TOKEN=${ai_service_token}
 # Conector do super painel: do workflow; sem ela, mantém a anterior
 FUSE_ADMIN_KEY=${FUSE_ADMIN_KEY:-$(read_env_value FUSE_ADMIN_KEY "${backup_path}")}
+# Painel de campanhas (pedidos de demonstração): preservada do .env anterior
+SALES_PANEL_KEY=$(read_env_value SALES_PANEL_KEY "${backup_path}")
 
 # CORS
 FRONTEND_URL=https://www.digiurban.com.br
